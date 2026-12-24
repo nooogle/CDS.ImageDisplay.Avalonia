@@ -127,6 +127,11 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
   donut, line, polygon, crosshair, text and the text panel.
 - Colours are `System.Drawing.Color`. `DashStyle`, `LineCap` and `FontStyle` are Windows-only, so they become the
   library's own enums with the same member names. Playground scripts should then need little more than a changed `using` line. **[call]**
+- Every shape position is measured from pixel corners, like all others. In WinForms, whole numbers mean pixel centres for
+  every shape except rectangles and text. The bridge adds that half pixel instead, so OpenCV results look the same.
+  (Decided 2026-12-24.)
+- Font sizes are in Avalonia units, not points, so the same number gives text 25% smaller than in WinForms.
+  (Decided 2026-12-24.)
 - Shapes can be added from any thread. `BeginUpdate` groups changes so a half-built set is never painted.
 - Shape positions follow the image. Line widths, crosshair arms, text, selection handles and grab distances keep a
   constant size on screen, as the WinForms code does. (Some of its comments wrongly say "in image pixels".)
@@ -135,6 +140,7 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 - Each panel owns its overlays through an `Overlays` property, rather than a separate component being attached. **[call]**
 - The individual shape and style classes stay internal in the first release, so there are no user-defined shapes and
   no shapes fixed to the screen. The text panel, which is fixed to the screen, is included.
+  Its colours and font sizes are simple properties, in place of WinForms' `DrawingSpecs`. (Decided 2026-12-24.)
 - Paint-over and paint-under hooks give apps an Avalonia `DrawingContext` for anything else they need to draw.
 - One method on the panel returns the image with its overlays drawn on it, at the image's full resolution. It includes
   overlay shapes and the greyscale palette, but not the text panel, selection tools or paint hooks. Line widths and text
@@ -162,7 +168,8 @@ Status bars, titles and image-format text stay in the app. **[call]**
 ## OpenCvSharp5 bridge
 
 - `SetImage(Mat)` for `CV_8UC1`, `CV_8UC3` and `CV_8UC4`. Other types throw `NotSupportedException`, as they do now.
-- Overlay methods that take OpenCvSharp points, rectangles and rotated rectangles, matching the current bridge.
+- Overlay methods that take OpenCvSharp points, rectangles and rotated rectangles, matching the current bridge. All but
+  those for rectangles and text add half a pixel, because OpenCV's whole numbers are pixel centres.
 - Conversions between OpenCvSharp and `System.Drawing` geometry types.
 - The `mat.Show()` and `mat.ShowWithHistogram()` viewer windows are left for later. **[call]**
 

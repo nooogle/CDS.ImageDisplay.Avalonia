@@ -606,6 +606,50 @@ public sealed class OverlayManagerTests
     });
 
 
+    // Avalonia is very slow to measure dashed curves, which it does for a window but not for a bitmap. Only some
+    // sizes are affected, and these each took about five seconds.
+    [TestMethod]
+    [DataRow(65f, 0f, 360f)]
+    [DataRow(95f, 30f, 270f)]
+    public Task AddDonut_DashedAtTheGreatestZoom_IsDrawnQuickly(float radius, float start, float sweep) => OnPanel(host =>
+    {
+        host.Panel.Zoom = ZoomLimits.MaxZoom;
+        host.Settle();
+
+        // The left of the outer edge passes through the middle of the panel.
+        var centre = new PointF(50 + radius + 5, 50);
+        host.Panel.Overlays.AddDonut(
+            centre, radius, radius, thickness: 10, start, sweep, lineColor: Color.Red, fillColor: Color.Blue, lineStyle: DashStyle.Dash);
+
+        ShouldBeDrawnQuickly(host);
+        host.FramePixel(190, 100).Should().Be(s_blue, "it is inside the ring");
+        host.FramePixel(10, 100).Should().Be(s_black, "it is outside the ring");
+    });
+
+
+    [TestMethod]
+    [DataRow(360f)]
+    [DataRow(270f)]
+    public Task AddDonut_HugeRadius_IsDrawnQuickly(float sweep) => OnPanel(host =>
+    {
+        foreach (float radius in new[] { 1e6f, 1e12f, 1e30f })
+        {
+            host.Panel.Overlays.AddDonut(new PointF(50, 50), radius, radius, sweepAngle: sweep, lineStyle: DashStyle.Dash);
+        }
+
+        ShouldBeDrawnQuickly(host);
+    });
+
+
+    private static void ShouldBeDrawnQuickly(PanelHost host)
+    {
+        var time = Stopwatch.StartNew();
+        host.Settle();
+        host.FramePixel(0, 0);
+        time.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+    }
+
+
     private static Task OnPanel(Action<PanelHost> test) => OnPanel(1, test);
 
 

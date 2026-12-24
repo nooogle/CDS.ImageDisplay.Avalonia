@@ -127,6 +127,14 @@ internal sealed record DonutShape(
     LineStyle Lines,
     Color? Fill) : OverlayShape
 {
+    // How far the straight pieces of an arc may stray from the curve, in surface units.
+    private const double ArcTolerance = 0.05;
+
+    // The limits keep tiny arcs round, and huge ones from needing millions of pieces.
+    private const int MinArcPieces = 8;
+    private const int MaxArcPieces = 5000;
+
+
     internal override void Draw(DrawingContext context, OverlayMapping mapping)
     {
         if (SemiMajorAxis <= 0 || SemiMinorAxis <= 0 || SweepAngle == 0) { return; }
@@ -157,17 +165,27 @@ internal sealed record DonutShape(
     }
 
 
-    // Two closed ellipses, because arcs would leave a line across the ring where they start.
-    private static Geometry CreateRing(Size outer, Size? inner)
+    // Two closed ellipses, because the ends of a slice would leave a line across the ring.
+    private static StreamGeometry CreateRing(Size outer, Size? inner)
     {
-        var ring = new GeometryGroup { FillRule = FillRule.EvenOdd };
-        ring.Children.Add(CreateEllipse(outer));
-        if (inner is { } hole) { ring.Children.Add(CreateEllipse(hole)); }
+        var ring = new StreamGeometry();
+        using (StreamGeometryContext path = ring.Open())
+        {
+            path.SetFillRule(FillRule.EvenOdd);
+            AddEllipse(path, outer);
+            if (inner is { } hole) { AddEllipse(path, hole); }
+        }
+
         return ring;
     }
 
 
-    private static EllipseGeometry CreateEllipse(Size radii) => new(CentredRect(radii.Width * 2, radii.Height * 2));
+    private static void AddEllipse(StreamGeometryContext path, Size radii)
+    {
+        path.BeginFigure(PointOnEllipse(radii, 0), isFilled: true);
+        AddArc(path, radii, 0, 2 * Math.PI);
+        path.EndFigure(isClosed: true);
+    }
 
 
     private StreamGeometry CreateSlice(Size outer, Size? inner)
@@ -198,19 +216,20 @@ internal sealed record DonutShape(
     }
 
 
-    // Continues the path from the start angle, where it must already be, to the end angle.
+    // Continues the path from the start angle, where it must already be, to the end angle. It uses short straight
+    // lines because Avalonia can take many seconds to measure a dashed outline that has curves.
     private static void AddArc(StreamGeometryContext path, Size radii, double startAngle, double endAngle)
     {
         double start = ToParameter(radii, startAngle);
         double sweep = ToParameter(radii, endAngle) - start;
-        SweepDirection direction = sweep > 0 ? SweepDirection.Clockwise : SweepDirection.CounterClockwise;
 
-        // An arc is defined by its ends, which is only precise well below half a turn.
-        int pieces = Math.Max(1, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 2)));
+        // A line across an angle strays from the curve by at most radius × angle² / 8.
+        double largestStep = Math.Sqrt(8 * ArcTolerance / Math.Max(radii.Width, radii.Height));
+        int pieces = (int)Math.Clamp(Math.Ceiling(Math.Abs(sweep) / largestStep), MinArcPieces, MaxArcPieces);
+
         for (int i = 1; i <= pieces; i++)
         {
-            Point end = PointOnEllipse(radii, start + (sweep * i / pieces));
-            path.ArcTo(end, radii, rotationAngle: 0, isLargeArc: false, direction);
+            path.LineTo(PointOnEllipse(radii, start + (sweep * i / pieces)));
         }
     }
 

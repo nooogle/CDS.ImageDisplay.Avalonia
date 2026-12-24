@@ -266,7 +266,6 @@ public partial class BitmapDisplayPanel
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        _isRightPressUsed = false;
 
         if (e.Pointer == _dragPointer)
         {
@@ -346,17 +345,12 @@ public partial class BitmapDisplayPanel
     {
         if (CurrentMapping() is not { } mapping || ActiveTool is not { } tool) { return; }
 
-        // Set first, so that it is cleared if a handler of the tool's event makes the panel lose the capture: the
-        // release then goes elsewhere.
-        _isRightPressUsed = true;
-
         if (tool.HandleRightPress(e.GetPosition(this), mapping))
         {
+            // Kept if the capture is lost, because a left drag can end while the right button is still held. If the
+            // release goes elsewhere, the next press clears it.
+            _isRightPressUsed = true;
             e.Handled = true;
-        }
-        else
-        {
-            _isRightPressUsed = false;
         }
     }
 

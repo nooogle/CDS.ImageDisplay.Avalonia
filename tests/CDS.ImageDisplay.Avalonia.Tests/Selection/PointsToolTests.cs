@@ -406,6 +406,65 @@ public sealed class PointsToolTests
     });
 
 
+    // A left drag that ends, in any way, releases the capture while the right button is still down.
+    [TestMethod]
+    [DataRow("Left first")]
+    [DataRow("Right first")]
+    [DataRow("Escape")]
+    [DataRow("Mode")]
+    public Task RightClick_OnAPointWithALeftDragMeanwhile_OpensNoMenu(string ending) => WithPoints(host =>
+    {
+        Func<int> opened = AddMenu(host);
+        host.Window.MouseDown(s_atFirst, MouseButton.Right);
+        host.Window.MouseDown(s_atFree, MouseButton.Left, RawInputModifiers.RightMouseButton);
+
+        if (ending == "Escape") { PressKey(host, Key.Escape); }
+        if (ending == "Mode") { host.Panel.MouseMode = ImageMouseMode.None; }
+
+        if (ending == "Right first")
+        {
+            host.Window.MouseUp(s_atFree, MouseButton.Right, RawInputModifiers.LeftMouseButton);
+            host.Window.MouseUp(s_atFree, MouseButton.Left);
+        }
+        else
+        {
+            host.Window.MouseUp(s_atFree, MouseButton.Left, RawInputModifiers.RightMouseButton);
+            host.Window.MouseUp(s_atFree, MouseButton.Right);
+        }
+
+        host.Panel.PointsTool.Points.Should().Equal(ending is "Escape" or "Mode" ? [s_second] : [s_second, s_free]);
+        opened().Should().Be(0);
+
+        Click(host, new Point(150, 150), MouseButton.Right);
+        opened().Should().Be(1);
+    });
+
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task RightClick_PanelRemovedAndAddedBack_DoesNotStopTheNextMenu(bool byHandler) => WithPoints(host =>
+    {
+        var parent = (Decorator)host.Window.Content!;
+        Func<int> opened = AddMenu(host);
+        if (byHandler) { host.Panel.PointsTool.PointsChanged += (_, _) => parent.Child = null; }
+
+        host.Window.MouseDown(s_atFirst, MouseButton.Right);
+        parent.Child = null;
+        host.Settle();
+        host.Window.MouseUp(s_atFirst, MouseButton.Right);
+        parent.Child = host.Panel;
+
+        // In this mode nothing but a fresh press can clear what the last one left behind.
+        host.Panel.MouseMode = ImageMouseMode.None;
+        host.Settle();
+        opened().Should().Be(0);
+
+        Click(host, s_atFree, MouseButton.Right);
+        opened().Should().Be(1);
+    });
+
+
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]

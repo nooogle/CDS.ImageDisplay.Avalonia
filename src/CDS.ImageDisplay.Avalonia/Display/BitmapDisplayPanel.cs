@@ -101,9 +101,13 @@ public partial class BitmapDisplayPanel : Control
     // being copied:
     //   _workerBuffer   being filled; guarded by _workerLock
     //   _pendingBuffer  complete, waiting for the UI thread; guarded by _pendingLock
-    //   _buffer         on display; used only by the UI thread
+    //   _buffer         on display; this field is used only by the UI thread
     // The UI thread never takes _workerLock, so it never waits for a worker's copy. _pendingLock is
     // only held for a moment. Where both are needed, _workerLock is taken first.
+    //
+    // Avalonia's renderer reads the bitmap of _buffer too, on its own thread, and may still draw it
+    // after the buffers have changed places. By then a worker may be filling it again, so a source
+    // that is far faster than the screen can briefly show frames out of order.
     private ImageBuffer _buffer = new();
 
     private readonly object _workerLock = new();
@@ -168,9 +172,19 @@ public partial class BitmapDisplayPanel : Control
     /// within <see cref="ZoomLimits.SnapToZoom1Tolerance"/> of it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Changing it, or zooming or panning by hand, in a centred display mode switches to
     /// <see cref="BitmapDisplayMode.Free"/>. The centred mode comes back when the image is cleared or
     /// replaced by one of a different size.
+    /// </para>
+    /// <para>
+    /// Setting this property in code does so even if the panel already has that zoom. A style or
+    /// binding that supplies the zoom the panel already has cannot, because nothing changes.
+    /// </para>
+    /// <para>
+    /// The source of a two-way binding can keep a value beyond the limits, although the panel's own
+    /// zoom is limited.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value is not a finite number.</exception>
     public double Zoom
@@ -179,11 +193,20 @@ public partial class BitmapDisplayPanel : Control
 
         set
         {
+            // Read first: handlers of a change may set a centred mode, which must then stay.
+            bool isAlreadyShown = VirtualDisplay.LimitZoom((float)value) == _view.Zoom;
+
             SetValue(ZoomProperty, value);
 
             // Setting the zoom already shown raises no property change, but the app has still chosen
             // exactly this zoom.
             _unsnappedZoom = null;
+
+            if (isAlreadyShown && _view.Mode != BitmapDisplayMode.Free)
+            {
+                LeaveCentredMode();
+                PublishView();
+            }
         }
     }
 
@@ -193,16 +216,30 @@ public partial class BitmapDisplayPanel : Control
     /// <see cref="BitmapDisplayMode.FitToWindowCentred"/>.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// After setting this to <see cref="BitmapDisplayMode.Free"/>, the mode and zoom are kept
     /// whatever size of image arrives.
+    /// </para>
+    /// <para>
+    /// That is not noticed when a style, XAML or a binding chooses <see cref="BitmapDisplayMode.Free"/>
+    /// while the panel is already in that mode after a zoom or pan, because nothing changes. An image
+    /// of a different size then still returns to the centred mode.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException">The value is not a defined display mode.</exception>
     public BitmapDisplayMode DisplayMode
     {
         get => GetValue(DisplayModeProperty);
 
         set
         {
-            VerifyAccess(); // SetValue checks too, but only after the line below has taken effect.
+            // SetValue checks both of these too, but only after the lines below have taken effect.
+            VerifyAccess();
+
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentException($"{value} is not a defined display mode.", nameof(value));
+            }
 
             // Choosing Free when a zoom has already switched to it raises no property change, so
             // OnPropertyChanged cannot see that the app has now chosen it.

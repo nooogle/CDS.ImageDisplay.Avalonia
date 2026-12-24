@@ -314,7 +314,7 @@ public sealed class VirtualDisplayTests
     }
 
     /// <summary>
-    /// Verifies that a fresh image in free mode has zoom one and is centered.
+    /// Verifies that a fresh image in free mode has zoom one and is centred.
     /// </summary>
     [TestMethod]
     public void FreshImageInFreeModeHasZoomOneAndIsCentred()

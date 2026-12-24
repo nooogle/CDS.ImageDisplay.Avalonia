@@ -191,6 +191,74 @@ public sealed class BitmapDisplayPanelViewTests
 
 
     [TestMethod]
+    public Task Zoom_Rejected_KeepsTheFit() => OnPanel(1, host =>
+    {
+        Action act = () => host.Panel.Zoom = double.NaN;
+        act.Should().Throw<ArgumentException>();
+
+        host.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
+        host.Resize(400, 400);
+        host.Panel.Zoom.Should().Be(4);
+    });
+
+
+    [TestMethod]
+    public Task ZoomSetInCode_ToTheFittedZoom_SwitchesToFree() => OnPanel(1, host =>
+    {
+        host.Panel.Zoom = host.Panel.Zoom;
+
+        host.Panel.DisplayMode.Should().Be(BitmapDisplayMode.Free);
+        host.Resize(400, 400);
+        host.Panel.Zoom.Should().Be(2);
+        ShouldBe(host.Panel.PaintRect, new Rect(100, 150, 200, 100));
+
+        SetGreyImage(host.Panel, 50, 50);
+        host.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred, "the centred mode is remembered");
+    });
+
+
+    [TestMethod]
+    public Task ZoomOf1_SetBeforeTheFirstImage_IsKept() => HeadlessTestSession.RunAsync(() =>
+    {
+        var panel = new BitmapDisplayPanel { Zoom = 1 };
+        SetGreyImage(panel, 400, 200);
+
+        using var host = new PanelHost(panel, 200, 200, 1);
+
+        panel.Zoom.Should().Be(1);
+        panel.DisplayMode.Should().Be(BitmapDisplayMode.Free);
+        ShouldBe(panel.PaintRect, new Rect(-100, 0, 400, 200));
+        return Task.CompletedTask;
+    });
+
+
+    [TestMethod]
+    public Task ZoomSetInCode_WhenAHandlerRestoresTheFit_StaysFitted() => OnPanel(1, host =>
+    {
+        host.Panel.PaintRectChanged += (_, _) => host.Panel.DisplayMode = BitmapDisplayMode.FitToWindowCentred;
+
+        host.Panel.Zoom = 3;
+
+        host.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
+        host.Panel.Zoom.Should().Be(2);
+    });
+
+
+    [TestMethod]
+    public Task DisplayMode_Invalid_ThrowsAndKeepsTheRememberedMode() => OnPanel(1, host =>
+    {
+        host.Panel.Zoom = 3;
+
+        Action act = () => host.Panel.DisplayMode = (BitmapDisplayMode)99;
+        act.Should().Throw<ArgumentException>();
+        host.Panel.DisplayMode.Should().Be(BitmapDisplayMode.Free);
+
+        SetGreyImage(host.Panel, 50, 50);
+        host.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
+    });
+
+
+    [TestMethod]
     public Task Zoom_WithinToleranceOf1_SnapsTo1() => OnPanel(1, host =>
     {
         host.Panel.Zoom = 1.005;

@@ -93,7 +93,12 @@ public partial class BitmapDisplayPanel
     /// </para>
     /// <para>
     /// Nothing is copied while either panel has no image, or while this panel is not in a window; it
-    /// matches again afterwards. Panels may follow each other.
+    /// matches again afterwards.
+    /// </para>
+    /// <para>
+    /// Following is meant to be one-way. Panels that follow each other in a loop are not supported:
+    /// the app does not hang, but a fitted view may be lost when the panels are resized or given
+    /// images of another size.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The value is this panel.</exception>
@@ -354,8 +359,8 @@ public partial class BitmapDisplayPanel
             return;
         }
 
-        // Not only to save time: when panels follow each other, a panel's own view comes back to it,
-        // and must not switch it out of a centred mode.
+        // Not only to save time: a panel that already matches must not be switched out of a centred
+        // mode.
         if (CurrentView(source) == CurrentView(_view))
         {
             return;
@@ -371,8 +376,8 @@ public partial class BitmapDisplayPanel
     {
         var view = CurrentView(_view);
 
-        // Also what ends the exchange between panels that follow each other: the second time round,
-        // nothing has changed.
+        // Also what stops panels that follow each other from looping for ever, although that is not
+        // otherwise supported: the second time round, nothing has changed.
         if (_reportedView != view)
         {
             _reportedView = view;

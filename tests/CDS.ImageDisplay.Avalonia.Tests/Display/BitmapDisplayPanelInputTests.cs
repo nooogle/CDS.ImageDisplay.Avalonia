@@ -630,9 +630,49 @@ public sealed class BitmapDisplayPanelInputTests
 
 
     [TestMethod]
-    public Task ViewSource_PanelsFollowingEachOther_MatchWithoutLooping() => OnTwoPanels((first, second) =>
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task ViewSource_SourceIsFitted_BothShowTheFittedViewAfterResizeAndNewImageSize(bool sourceFirst) => OnTwoPanels((source, follower) =>
     {
-        second.Resize(300, 260);
+        follower.Panel.ViewSource = source.Panel;
+        PanelHost[] hosts = sourceFirst ? [source, follower] : [follower, source];
+
+        foreach (PanelHost host in hosts) { host.Resize(400, 400); }
+
+        source.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
+        foreach (PanelHost host in hosts)
+        {
+            host.Panel.Zoom.Should().Be(4);
+            ShouldBe(host.Panel.PaintRect, new Rect(0, 100, 400, 200));
+        }
+
+        foreach (PanelHost host in hosts) { SetGreyImage(host.Panel, 400, 200); }
+
+        source.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
+        foreach (PanelHost host in hosts)
+        {
+            host.Panel.Zoom.Should().Be(1);
+            ShouldBe(host.Panel.PaintRect, new Rect(0, 100, 400, 200));
+        }
+    });
+
+
+    [TestMethod]
+    public Task ViewSource_AlreadyMatching_KeepsTheCentredMode() => OnTwoPanels((source, follower) =>
+    {
+        follower.Panel.ViewSource = source.Panel;
+
+        follower.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
+        ShouldMatch(follower, source);
+    });
+
+
+    /// <summary>
+    /// Following in a loop is not supported, but it must not hang or overflow the stack.
+    /// </summary>
+    [TestMethod]
+    public Task ViewSource_PanelsFollowingEachOther_FinishesWithoutLooping() => OnTwoPanels((first, second) =>
+    {
         first.Panel.ViewSource = second.Panel;
         second.Panel.ViewSource = first.Panel;
         int changes = 0;
@@ -640,29 +680,10 @@ public sealed class BitmapDisplayPanelInputTests
         second.Panel.PaintRectChanged += (_, _) => changes++;
 
         Wheel(first, 1);
-        ShouldMatch(second, first);
-        changes.Should().Be(2);
+        changes.Should().Be(2, "each panel changes once");
 
         DragBy(second, new Vector(10, 10));
-        ShouldMatch(first, second);
-        changes.Should().Be(4);
-
-        first.Resize(250, 250);
-        ShouldMatch(second, first);
-    });
-
-
-    [TestMethod]
-    public Task ViewSource_SourceFollowedByItsOwnFollower_KeepsItsCentredMode() => OnTwoPanels((first, second) =>
-    {
-        first.Panel.ViewSource = second.Panel;
-        second.Panel.ViewSource = first.Panel;
-
-        Wheel(first, 1);
-        first.Panel.DisplayMode = BitmapDisplayMode.FitToWindowCentred;
-
-        first.Panel.DisplayMode.Should().Be(BitmapDisplayMode.FitToWindowCentred);
-        ShouldMatch(second, first);
+        changes.Should().Be(4, "each panel changes once more");
     });
 
 

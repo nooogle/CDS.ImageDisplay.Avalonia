@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CDS.ImageDisplay.Tests</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/CDS.ImageDisplay.Avalonia/CDS.ImageDisplay.Avalonia.csproj" />
+    <ProjectReference Include="../../src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/CDS.ImageDisplay.Avalonia.OpenCvSharp5.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="MSTest" />
+  </ItemGroup>
+
+  <!-- Native OpenCV for every platform the tests run on; the bridge itself references managed code only. -->
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp5.official.runtime.linux-x64.slim" />
+    <PackageReference Include="OpenCvSharp5.runtime.osx.arm64" />
+    <PackageReference Include="OpenCvSharp5.runtime.osx.x64" />
+    <PackageReference Include="OpenCvSharp5.runtime.win" />
+    <PackageReference Include="OpenCvSharp5.runtime.win-arm64" />
+  </ItemGroup>
+
+</Project>

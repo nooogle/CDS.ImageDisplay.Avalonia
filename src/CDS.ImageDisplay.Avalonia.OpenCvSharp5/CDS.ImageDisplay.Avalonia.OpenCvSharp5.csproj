@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CDS.ImageDisplay.OpenCv</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CDS.ImageDisplay.Avalonia/CDS.ImageDisplay.Avalonia.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CDS.ImageDisplay.Avalonia.Tests" />
+  </ItemGroup>
+
+</Project>

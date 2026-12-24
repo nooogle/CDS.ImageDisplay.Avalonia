@@ -1,0 +1,24 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageVersion Include="OpenCvSharp5" Version="5.1.0.20261220" />
+    <PackageVersion Include="OpenCvSharp5.official.runtime.linux-x64.slim" Version="5.1.0.20261220" />
+    <PackageVersion Include="OpenCvSharp5.runtime.osx.arm64" Version="5.1.0.20261220" />
+    <PackageVersion Include="OpenCvSharp5.runtime.osx.x64" Version="5.1.0.20261220" />
+    <PackageVersion Include="OpenCvSharp5.runtime.win" Version="5.1.0.20261220" />
+    <PackageVersion Include="OpenCvSharp5.runtime.win-arm64" Version="5.1.0.20261220" />
+    <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
+    <PackageVersion Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <GlobalPackageReference Include="MinVer" Version="8.0.0" />
+  </ItemGroup>
+</Project>

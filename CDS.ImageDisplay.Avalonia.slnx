@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CDS.ImageDisplay.Avalonia/CDS.ImageDisplay.Avalonia.csproj" />
+    <Project Path="src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/CDS.ImageDisplay.Avalonia.OpenCvSharp5.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CDS.ImageDisplay.Avalonia.Tests/CDS.ImageDisplay.Avalonia.Tests.csproj" />
+  </Folder>
+</Solution>

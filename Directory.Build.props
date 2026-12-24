@@ -1,0 +1,40 @@
+<Project>
+
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <Authors>Jon Shadforth</Authors>
+    <Company>Carpe Diem Systems</Company>
+    <Copyright>Copyright © 2026 Carpe Diem Systems</Copyright>
+
+    <!-- IsPackable defaults to *true*, so without this a solution-wide `dotnet pack` emits packages
+         for every project. The libraries opt back in in their project files. -->
+    <IsPackable>false</IsPackable>
+
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- NuGet audit: high/critical advisories break the build in CI only, so a new advisory published
+       mid-session never blocks local work. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors Condition="'$(CI)' == 'true'">$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Reproducible builds -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Versioning from git tags such as `v1.0.0` (MinVer is a GlobalPackageReference in
+         Directory.Packages.props). -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,50 @@
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels: [ "dependencies", "nuget" ]
+    assignees: [ "nooogle" ]
+    # These packages ship in step with the .NET runtime; a new major targets
+    # the next .NET release. Stay on the 10.x line while the repos target net10.
+    ignore:
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "System.*"
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: [ "version-update:semver-major" ]
+    groups:
+      # Version updates only: majors are left out of this group so they arrive
+      # as individual PRs. dependabot-automerge.yml auto-merges minor/patch.
+      nuget-minor-patch:
+        patterns: [ "*" ]
+        update-types: [ "minor", "patch" ]
+
+      # Security updates are grouped regardless of semver so fixes land fast.
+      # Safe despite including majors: fetch-metadata reports the *highest*
+      # semver change in a PR, so a group containing one reports semver-major
+      # and dependabot-automerge.yml leaves the PR open rather than merging it.
+      nuget-security:
+        applies-to: security-updates
+        patterns: [ "*" ]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels: [ "dependencies", "github_actions" ]
+    assignees: [ "nooogle" ]
+    groups:
+      github-actions:
+        patterns: [ "*" ]

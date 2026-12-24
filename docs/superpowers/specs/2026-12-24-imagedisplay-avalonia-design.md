@@ -1,6 +1,6 @@
 # CDS.ImageDisplay.Avalonia: design
 
-Status: draft for approval, 2026-12-24.
+Status: reviewed, awaiting Jon's final approval, 2026-12-24.
 
 Items marked **[call]** are the author's proposals. Everything else was decided with Jon.
 
@@ -88,27 +88,38 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 
 ### View
 
+- **By default, an image starts fitted to the panel and refits when the panel is resized, until the user zooms or pans.**
+  After that the view stays where the user put it. A new image of the same size keeps the view; a different size refits.
+  This is how the Playground's `ImagePanel` behaves, and it differs from WinForms' `BitmapDisplayPanel`.
+- A setting locks the view, so that the wheel, trackpad and dragging do nothing.
 - Display modes are `FitToWindowCentred`, `ActualSizeCentred` and `Free`, with the WinForms zoom limits and snap to 1.
+  Zooming or panning by hand in either centred mode switches to `Free`; setting the mode again restores it. **[call]**
 - **Zoom is measured in physical screen pixels.** At zoom 1, one image pixel covers one screen pixel, including on a
   Retina display. **[call]**
 - Enlarged images are drawn with hard pixel edges. Reduced images are smoothed, with an option to turn that off. The
   WinForms "smooth when idle" timer is only ported if smoothing proves too slow while panning. **[call]**
 - The mouse wheel zooms about the pointer. On a trackpad, two-finger scrolling and pinching also zoom, in proportion to
   the gesture. **[call]**
-- Dragging with the left button pans, in the modes where WinForms allows it. Holding the spacebar always pans.
+- Dragging with the left button pans when no selection tool is active. Holding the spacebar makes a drag pan even when
+  one is. Neither pans a locked view.
 - One panel can follow another's pan and zoom, as the Playground's four slots need.
 - Zoom, display mode, palette and smoothing are Avalonia properties, so they can be bound and styled in XAML.
 
 ### Coordinates
 
 - Image positions use `System.Drawing` types (`PointF`, `Rectangle`), which are cross-platform. Positions on the control
-  use Avalonia types (`Point`, `Rect`). The type therefore shows which space a value is in. The one exception is a shape
-  fixed on screen, whose `System.Drawing` geometry holds control positions. **[call]**
+  use Avalonia types (`Point`, `Rect`). The type therefore shows which space a value is in. **[call]**
 - Fractional image positions are always measured from the top-left corner of the top-left pixel, in every tool and event.
   The Playground's points tool instead treats whole numbers as pixel centres, as OpenCV does. The bridge provides that
   conversion under an explicit name, so the half-pixel shift is never silent. **[call]**
 - Mapping methods convert both ways and keep the WinForms `DisplayPixelAlign` option.
 - `MapImageToDisplayScaleFactor` is ported.
+
+## Threads
+
+- Any thread may set or clear the image, and add or clear overlays.
+- Everything else, including view settings and selection tools, is for the UI thread only, as is normal in Avalonia.
+  Using it from another thread throws.
 
 ## Overlays
 
@@ -122,7 +133,12 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 - Those on-screen sizes are in Avalonia units, so they look the same size at any screen scale, and overlays are always
   anti-aliased. The three WinForms options for this are not ported. **[call]**
 - Each panel owns its overlays through an `Overlays` property, rather than a separate component being attached. **[call]**
-- Paint-over and paint-under hooks give apps an Avalonia `DrawingContext`.
+- The individual shape and style classes stay internal in the first release, so there are no user-defined shapes and
+  no shapes fixed to the screen. The text panel, which is fixed to the screen, is included.
+- Paint-over and paint-under hooks give apps an Avalonia `DrawingContext` for anything else they need to draw.
+- One method on the panel returns the image with its overlays drawn on it, at the image's full resolution. It includes
+  overlay shapes and the greyscale palette, but not the text panel, selection tools or paint hooks. Line widths and text
+  are drawn as they would appear at zoom 1. **[call: what it includes, and the line widths]**
 
 ## Selection tools
 
@@ -178,6 +194,7 @@ Where this document is silent, the WinForms code decides:
 
 ## Later, not in the first release
 
+- Public shape and style classes, and shapes fixed to the screen.
 - Freehand annotations, multiple regions of interest, image list panel, histogram.
 - 16-bit and floating-point images. Avalonia draws these with its own brightness scaling (float 0.5 appeared as 186, not
   128), so the library must define the range itself.

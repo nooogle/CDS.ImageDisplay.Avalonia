@@ -25,7 +25,8 @@ namespace CDS.ImageDisplay.Display;
 /// </para>
 /// <para>
 /// The mouse wheel, two-finger scrolling and pinching on a trackpad zoom about the pointer, and
-/// dragging with the left button pans. <see cref="IsViewLocked"/> turns these off.
+/// dragging with the left button pans. <see cref="IsViewLocked"/> turns these off. <see cref="MouseMode"/>
+/// can give the left button another use; holding the spacebar then makes a drag pan.
 /// </para>
 /// <para>
 /// Image positions use <c>System.Drawing</c> types and are measured from the top-left corner of the
@@ -144,6 +145,7 @@ public partial class BitmapDisplayPanel : Control
         ClipToBoundsProperty.OverrideDefaultValue<BitmapDisplayPanel>(true);
         AffectsRender<BitmapDisplayPanel>(SmoothWhenReducedProperty, BackgroundProperty);
         PointerTouchPadGestureMagnifyEvent.AddClassHandler<BitmapDisplayPanel>((panel, e) => panel.OnTouchPadMagnify(e));
+        FocusableProperty.OverrideMetadata<BitmapDisplayPanel>(new StyledPropertyMetadata<bool>(coerce: CoerceFocusable));
     }
 
 
@@ -558,6 +560,7 @@ public partial class BitmapDisplayPanel : Control
         if (_topLevel is not null)
         {
             _topLevel.ScalingChanged += OnTopLevelScalingChanged;
+            WatchSpacebar(_topLevel);
         }
 
         UpdateDisplaySize();
@@ -571,6 +574,7 @@ public partial class BitmapDisplayPanel : Control
         if (_topLevel is not null)
         {
             _topLevel.ScalingChanged -= OnTopLevelScalingChanged;
+            StopWatchingSpacebar(_topLevel);
             _topLevel = null;
         }
 
@@ -611,7 +615,14 @@ public partial class BitmapDisplayPanel : Control
         }
         else if (change.Property == IsViewLockedProperty)
         {
-            EndDrag(); // Only ever in progress when this has just become true.
+            if (_dragKind == DragKind.Pan)
+            {
+                EndDrag(); // Only ever in progress when this has just become true.
+            }
+        }
+        else if (change.Property == MouseModeProperty)
+        {
+            OnMouseModePropertyChanged();
         }
     }
 

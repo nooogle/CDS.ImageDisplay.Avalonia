@@ -6,7 +6,8 @@ using Avalonia.Media.Immutable;
 namespace CDS.ImageDisplay.Display;
 
 /// <content>
-/// Drawing the background, the image, the hatch shown while there is no image, the overlays and the paint hooks.
+/// Drawing the background, the image, the hatch shown while there is no image, the overlays, the selection
+/// and the paint hooks.
 /// </content>
 public partial class BitmapDisplayPanel
 {
@@ -36,8 +37,8 @@ public partial class BitmapDisplayPanel
     /// Call <see cref="Visual.InvalidateVisual"/> to ask for a repaint, for example when what the
     /// handler draws has changed. Do not call it from inside a handler, nor change anything that
     /// repaints the panel, such as the zoom or the image: Avalonia throws if a control is invalidated
-    /// while it is rendering. Post the change to the dispatcher instead. <see cref="Overlays"/> can be
-    /// changed from a handler: it posts its own repaint.
+    /// while it is rendering. Post the change to the dispatcher instead. <see cref="Overlays"/> and the
+    /// selection tools can be changed from a handler: they post their own repaint.
     /// </para>
     /// <para>
     /// An exception thrown by a handler stops the window drawing.
@@ -47,7 +48,8 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
-    /// Raised during each repaint, after everything else has been drawn, including the overlays.
+    /// Raised during each repaint, after everything else has been drawn, including the overlays and the
+    /// selection.
     /// </summary>
     /// <remarks>
     /// The rules for <see cref="PaintUnder"/> apply.
@@ -94,6 +96,7 @@ public partial class BitmapDisplayPanel
         }
 
         DrawOverlays(context, bounds);
+        DrawSelection(context, bounds);
         RaisePaintHook(PaintOver, context, bounds);
     }
 

@@ -32,9 +32,9 @@ public partial class BitmapDisplayPanel
     /// pan, screen scale and <see cref="SmoothWhenReduced"/> have no effect. Shape positions and sizes are
     /// multiplied by <see cref="MapImageToDisplayScaleFactor"/>, while line widths, crosshairs and text keep
     /// their sizes, which are here in image pixels. <see cref="Background"/>,
-    /// <see cref="OverlayManager.TextPanel"/> and the paint hooks are left out, and so are the shapes if
-    /// <see cref="OverlayManager.Enabled"/> is false. <see cref="OverlayManager.Opacity"/> applies. While a
-    /// <see cref="OverlayManager.BeginUpdate"/> scope is open, the shapes are those from before it.
+    /// <see cref="OverlayManager.TextPanel"/>, the selection and the paint hooks are left out, and so are the
+    /// shapes if <see cref="OverlayManager.Enabled"/> is false. <see cref="OverlayManager.Opacity"/> applies.
+    /// While a <see cref="OverlayManager.BeginUpdate"/> scope is open, the shapes are those from before it.
     /// </para>
     /// <para>
     /// The image is the one the panel has now. One set from another thread is included only once the panel
@@ -87,23 +87,29 @@ public partial class BitmapDisplayPanel
 
     private void DrawOverlays(DrawingContext context, Rect bounds)
     {
-        // From the mapping methods, so that shapes land exactly where those say. Without an image nothing can be
-        // mapped, so every shape would be drawn in the corner.
-        OverlayMapping? mapping = _view.AnythingToDisplay
-            ? new OverlayMapping(
-                MapImageToDisplay(PointF.Empty, DisplayPixelAlign.TopLeft), MapImageToDisplay(1f), _renderScaling)
-            : null;
-
         // Clipped here too, because an app can turn ClipToBounds off.
         using (context.PushClip(bounds))
         {
-            Overlays.Draw(context, mapping, bounds.Width);
+            Overlays.Draw(context, CurrentMapping(), bounds.Width);
         }
     }
 
 
     /// <summary>
-    /// Repaints the panel after the overlays have changed. Can be called from any thread, and from a paint hook.
+    /// Where the image is on the panel, or null without an image: nothing can be mapped then, so everything would
+    /// be drawn in the corner.
+    /// </summary>
+    private OverlayMapping? CurrentMapping() =>
+        // From the mapping methods, so that what is drawn lands exactly where those say.
+        _view.AnythingToDisplay
+            ? new OverlayMapping(
+                MapImageToDisplay(PointF.Empty, DisplayPixelAlign.TopLeft), MapImageToDisplay(1f), _renderScaling)
+            : null;
+
+
+    /// <summary>
+    /// Repaints the panel after the overlays or a selection have changed. Can be called from any thread, and
+    /// from a paint hook.
     /// </summary>
     private void RequestOverlayRepaint()
     {

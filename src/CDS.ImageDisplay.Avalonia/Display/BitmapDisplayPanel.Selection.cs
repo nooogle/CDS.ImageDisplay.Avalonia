@@ -2,12 +2,16 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using CDS.ImageDisplay.Overlays;
 using CDS.ImageDisplay.Selection;
+using Size = System.Drawing.Size;
 
 namespace CDS.ImageDisplay.Display;
 
 /// <content>
-/// The mouse mode, the pointer events in image coordinates, the keyboard focus and the spacebar.
+/// The mouse mode, the selection tools, the pointer events in image coordinates, the keyboard focus and the
+/// spacebar.
 /// </content>
 public partial class BitmapDisplayPanel
 {
@@ -84,6 +88,13 @@ public partial class BitmapDisplayPanel
     }
 
 
+    /// <summary>
+    /// The rectangular region of interest, which is drawn while <see cref="MouseMode"/> is
+    /// <see cref="ImageMouseMode.Region"/>.
+    /// </summary>
+    public RegionTool RegionTool { get; }
+
+
     /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -109,6 +120,42 @@ public partial class BitmapDisplayPanel
         }
 
         CoerceValue(FocusableProperty);
+        RequestOverlayRepaint();
+    }
+
+
+    /// <summary>
+    /// Passes on the size of the image, which each tool ignores unless it has changed.
+    /// </summary>
+    private void TellToolsTheImageSize() => RegionTool.SetImageSize(MappedImageSize());
+
+
+    /// <summary>
+    /// The size of the image as the mapping methods see it, or empty if there is no image.
+    /// </summary>
+    private Size MappedImageSize()
+    {
+        Size size = _view.ImageSize;
+
+        return size.IsEmpty ? size : new Size(Scale(size.Width), Scale(size.Height));
+
+        // At least 1, because rounding a very small image to nothing would remove the selection.
+        int Scale(int length) => Math.Max(1, (int)Math.Round(length / (double)_view.MapImageToDisplayScaleFactor));
+    }
+
+
+    private void DrawSelection(DrawingContext context, Rect bounds)
+    {
+        if (CurrentMapping() is not { } mapping || MouseMode != ImageMouseMode.Region || !RegionTool.IsVisible)
+        {
+            return;
+        }
+
+        // Clipped here too, because an app can turn ClipToBounds off.
+        using (context.PushClip(bounds))
+        {
+            RegionTool.Draw(context, mapping, bounds.Size);
+        }
     }
 
 

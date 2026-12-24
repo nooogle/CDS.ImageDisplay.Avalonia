@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CDS.ImageDisplay.Overlays;
+using CDS.ImageDisplay.Selection;
 using Bitmap = Avalonia.Media.Imaging.Bitmap;
 using Point = Avalonia.Point;
 using Size = System.Drawing.Size;
@@ -156,6 +157,7 @@ public partial class BitmapDisplayPanel : Control
     {
         _view = new VirtualDisplay((_, _) => InvalidateVisual());
         Overlays = new OverlayManager(RequestOverlayRepaint);
+        RegionTool = new RegionTool(RequestOverlayRepaint);
     }
 
 
@@ -357,7 +359,8 @@ public partial class BitmapDisplayPanel : Control
     /// <remarks>
     /// <para>
     /// Clamped to the range 0.01 to 100. The default is 1. This does not affect how the image is
-    /// drawn, only the mapping methods and the positions and sizes of <see cref="Overlays"/>.
+    /// drawn, only the mapping methods, the positions and sizes of <see cref="Overlays"/>, and the
+    /// selection tools, which are clipped to the image again when this changes.
     /// </para>
     /// <para>
     /// Useful when positions come from an image of a different resolution. For example, positions
@@ -376,6 +379,7 @@ public partial class BitmapDisplayPanel : Control
         {
             VerifyAccess();
             _view.MapImageToDisplayScaleFactor = value;
+            TellToolsTheImageSize();
             RequestOverlayRepaint();
         }
     }
@@ -857,6 +861,9 @@ public partial class BitmapDisplayPanel : Control
         {
             SetCurrentValue(ZoomProperty, _view.Zoom);
         }
+
+        // Before the events, so that their handlers find selections that fit the image.
+        TellToolsTheImageSize();
 
         // Before the events, so that their handlers find both panels matching.
         ReportViewToFollowers();

@@ -10,7 +10,7 @@ namespace CDS.ImageDisplay.Display;
 /// </summary>
 /// <remarks>
 /// Use <see cref="ForMode"/> for the built-in palettes, or <see cref="FromColors"/> and
-/// <see cref="FromStops"/> to make one for <c>BitmapDisplayPanel.CustomGreyscalePalette</c>.
+/// <see cref="FromStops"/> to make one for <see cref="BitmapDisplayPanel.CustomGreyscalePalette"/>.
 /// Every entry is fully opaque: any alpha in the colours supplied is ignored, because those grey
 /// levels would otherwise be drawn see-through.
 /// </remarks>
@@ -83,7 +83,7 @@ public sealed class GreyscalePalette
     /// <remarks>
     /// To get the palette a panel is showing in any mode, including
     /// <see cref="GreyscalePaletteMode.Custom"/> (for example to draw a colour bar), use
-    /// <c>BitmapDisplayPanel.EffectiveGreyscalePalette</c> instead.
+    /// <see cref="BitmapDisplayPanel.EffectiveGreyscalePalette"/> instead.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="mode"/> is <see cref="GreyscalePaletteMode.Custom"/>, which has no built-in palette.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>

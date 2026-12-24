@@ -100,12 +100,7 @@ internal sealed class VirtualDisplay
 
         set
         {
-            float clippedValue = Math.Max(ZoomLimits.MinZoom, Math.Min(ZoomLimits.MaxZoom, value));
-            float diffFrom1 = Math.Abs(1.0f - clippedValue);
-            if (diffFrom1 <= ZoomLimits.SnapToZoom1Tolerance)
-            {
-                clippedValue = 1.0f;
-            }
+            float clippedValue = LimitZoom(value);
 
             if (clippedValue != zoom)
             {
@@ -248,12 +243,18 @@ internal sealed class VirtualDisplay
     /// Recalculates the paint rect based on the current mode. E.g. even if the 
     /// mode has not been changed, and we're in fit to window, we'll recalculate the
     /// appropriate rectangle based on the current image/display size and target 
-    /// centres. Does nothing if mode is <see cref="BitmapDisplayMode.Free"/>.
+    /// centres. In <see cref="BitmapDisplayMode.Free"/> mode the zoom and target centres are kept.
+    /// If there is nothing to display, only the <see cref="PaintRect"/> changes: it becomes empty.
     /// </summary>
     private void ForceApplyCurrentAutomaticMode()
     {
         if (!AnythingToDisplay)
-        { return; }
+        {
+            // The original returned here without recalculating, so the paint rect kept describing
+            // an image that had been cleared.
+            RecalculatePaintRect();
+            return;
+        }
 
         switch (Mode)
         {
@@ -506,14 +507,21 @@ internal sealed class VirtualDisplay
     /// </summary>
     private void SetZoomField(float value)
     {
-        float clamped = Math.Max(ZoomLimits.MinZoom, Math.Min(ZoomLimits.MaxZoom, value));
-        if (Math.Abs(1.0f - clamped) <= ZoomLimits.SnapToZoom1Tolerance)
-        {
-            clamped = 1.0f;
-        }
-        zoom = clamped;
+        zoom = LimitZoom(value);
         SizeOfHalfDisplayPixel = new SizeF(zoom / 2, zoom / 2);
     }
+
+
+    /// <summary>
+    /// Clamps a zoom level to <see cref="ZoomLimits.MinZoom"/> and <see cref="ZoomLimits.MaxZoom"/>,
+    /// and snaps it to 1 when it is within <see cref="ZoomLimits.SnapToZoom1Tolerance"/> of it.
+    /// </summary>
+    internal static float LimitZoom(float value)
+    {
+        float clamped = Math.Max(ZoomLimits.MinZoom, Math.Min(ZoomLimits.MaxZoom, value));
+        return Math.Abs(1.0f - clamped) <= ZoomLimits.SnapToZoom1Tolerance ? 1.0f : clamped;
+    }
+
 
     /// <summary>
     /// Returns the display location where a rectangle at <paramref name="imageRect"/> would be drawn.

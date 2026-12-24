@@ -1,0 +1,652 @@
+using System.Drawing;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Bitmap = Avalonia.Media.Imaging.Bitmap;
+using Point = Avalonia.Point;
+using Size = System.Drawing.Size;
+
+namespace CDS.ImageDisplay.Display;
+
+/// <summary>
+/// Shows an image, with zoom, display modes, greyscale palettes and mapping between image and
+/// control coordinates.
+/// </summary>
+/// <remarks>
+/// <para>
+/// An image starts fitted to the panel and is refitted when the panel is resized, until
+/// <see cref="Zoom"/> or <see cref="DisplayMode"/> changes that.
+/// </para>
+/// <para>
+/// Image positions use <c>System.Drawing</c> types and are measured from the top-left corner of the
+/// top-left pixel. Positions on the panel use Avalonia types, in device-independent units. Zoom is
+/// in physical screen pixels, so at a zoom of 1 one image pixel covers one screen pixel at any
+/// screen scale.
+/// </para>
+/// </remarks>
+public partial class BitmapDisplayPanel : Control
+{
+    /// <summary>
+    /// Defines the <see cref="Zoom"/> property.
+    /// </summary>
+    public static readonly StyledProperty<double> ZoomProperty =
+        AvaloniaProperty.Register<BitmapDisplayPanel, double>(
+            nameof(Zoom),
+            defaultValue: 1,
+            defaultBindingMode: BindingMode.TwoWay,
+            validate: double.IsFinite,
+            coerce: CoerceZoom);
+
+
+    /// <summary>
+    /// Defines the <see cref="DisplayMode"/> property.
+    /// </summary>
+    public static readonly StyledProperty<BitmapDisplayMode> DisplayModeProperty =
+        AvaloniaProperty.Register<BitmapDisplayPanel, BitmapDisplayMode>(
+            nameof(DisplayMode),
+            defaultValue: BitmapDisplayMode.FitToWindowCentred,
+            defaultBindingMode: BindingMode.TwoWay,
+            validate: Enum.IsDefined);
+
+
+    /// <summary>
+    /// Defines the <see cref="GreyscalePaletteMode"/> property.
+    /// </summary>
+    public static readonly StyledProperty<GreyscalePaletteMode> GreyscalePaletteModeProperty =
+        AvaloniaProperty.Register<BitmapDisplayPanel, GreyscalePaletteMode>(
+            nameof(GreyscalePaletteMode),
+            defaultValue: GreyscalePaletteMode.Standard,
+            validate: Enum.IsDefined);
+
+
+    /// <summary>
+    /// Defines the <see cref="CustomGreyscalePalette"/> property.
+    /// </summary>
+    public static readonly StyledProperty<GreyscalePalette?> CustomGreyscalePaletteProperty =
+        AvaloniaProperty.Register<BitmapDisplayPanel, GreyscalePalette?>(nameof(CustomGreyscalePalette));
+
+
+    /// <summary>
+    /// Defines the <see cref="SmoothWhenReduced"/> property.
+    /// </summary>
+    public static readonly StyledProperty<bool> SmoothWhenReducedProperty =
+        AvaloniaProperty.Register<BitmapDisplayPanel, bool>(nameof(SmoothWhenReduced), defaultValue: true);
+
+
+    /// <summary>
+    /// Defines the <see cref="Background"/> property.
+    /// </summary>
+    public static readonly StyledProperty<IBrush?> BackgroundProperty =
+        AvaloniaProperty.Register<BitmapDisplayPanel, IBrush?>(nameof(Background), defaultValue: Brushes.Transparent);
+
+
+    // The zoom and pan maths, in physical pixels. It is the authority on the view: Zoom and
+    // DisplayMode are compared with it to tell a change made by the app from one made here.
+    private readonly VirtualDisplay _view;
+
+    private readonly ImageBuffer _buffer = new();
+
+    // The centred mode that a zoom left for Free, to return to when an image of another size
+    // arrives. Null while the mode is the one the app chose.
+    private BitmapDisplayMode? _modeToRestore;
+
+    private TopLevel? _topLevel;
+
+    // Physical pixels per device-independent unit. The last known value is kept while detached.
+    private double _renderScaling = 1;
+
+    // The value when PaintRectChanged was last raised.
+    private Rect _reportedPaintRect;
+
+
+    static BitmapDisplayPanel()
+    {
+        ClipToBoundsProperty.OverrideDefaultValue<BitmapDisplayPanel>(true);
+        AffectsRender<BitmapDisplayPanel>(SmoothWhenReducedProperty, BackgroundProperty);
+    }
+
+
+    /// <summary>
+    /// Creates a panel with no image.
+    /// </summary>
+    public BitmapDisplayPanel()
+    {
+        _view = new VirtualDisplay((_, _) => InvalidateVisual());
+    }
+
+
+    /// <summary>
+    /// Raised when <see cref="ImageSize"/> has changed.
+    /// </summary>
+    public event EventHandler? ImageSizeChanged;
+
+
+    /// <summary>
+    /// Raised when <see cref="PaintRect"/> has changed, for example by zooming or resizing.
+    /// </summary>
+    public event EventHandler? PaintRectChanged;
+
+
+    /// <summary>
+    /// The zoom level, in physical screen pixels per image pixel. It is limited to
+    /// <see cref="ZoomLimits.MinZoom"/> and <see cref="ZoomLimits.MaxZoom"/>, and snaps to 1 when
+    /// within <see cref="ZoomLimits.SnapToZoom1Tolerance"/> of it.
+    /// </summary>
+    /// <remarks>
+    /// Changing it in a centred display mode switches to <see cref="BitmapDisplayMode.Free"/>. The
+    /// centred mode comes back when the image is cleared or replaced by one of a different size.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is not a finite number.</exception>
+    public double Zoom
+    {
+        get => GetValue(ZoomProperty);
+        set => SetValue(ZoomProperty, value);
+    }
+
+
+    /// <summary>
+    /// How the image is placed in the panel. The default is
+    /// <see cref="BitmapDisplayMode.FitToWindowCentred"/>.
+    /// </summary>
+    /// <remarks>
+    /// After setting this to <see cref="BitmapDisplayMode.Free"/>, the mode and zoom are kept
+    /// whatever size of image arrives.
+    /// </remarks>
+    public BitmapDisplayMode DisplayMode
+    {
+        get => GetValue(DisplayModeProperty);
+
+        set
+        {
+            // Choosing Free when a zoom has already switched to it raises no property change, so
+            // OnPropertyChanged cannot see that the app has now chosen it.
+            _modeToRestore = null;
+            SetValue(DisplayModeProperty, value);
+        }
+    }
+
+
+    /// <summary>
+    /// The palette for <see cref="PixelFormat.Gray8"/> images; other images are unaffected.
+    /// <see cref="GreyscalePaletteMode.Custom"/> uses <see cref="CustomGreyscalePalette"/>.
+    /// Changing it updates the image already shown.
+    /// </summary>
+    public GreyscalePaletteMode GreyscalePaletteMode
+    {
+        get => GetValue(GreyscalePaletteModeProperty);
+        set => SetValue(GreyscalePaletteModeProperty, value);
+    }
+
+
+    /// <summary>
+    /// The palette shown while <see cref="GreyscalePaletteMode"/> is
+    /// <see cref="GreyscalePaletteMode.Custom"/>; the standard greyscale palette is shown while
+    /// this is <see langword="null"/>. Make one with <see cref="GreyscalePalette.FromColors"/> or
+    /// <see cref="GreyscalePalette.FromStops"/>.
+    /// </summary>
+    /// <remarks>
+    /// Setting this does not change <see cref="GreyscalePaletteMode"/>.
+    /// </remarks>
+    public GreyscalePalette? CustomGreyscalePalette
+    {
+        get => GetValue(CustomGreyscalePaletteProperty);
+        set => SetValue(CustomGreyscalePaletteProperty, value);
+    }
+
+
+    /// <summary>
+    /// Whether the image is smoothed when shown below a zoom of 1. The default is
+    /// <see langword="true"/>. At a zoom of 1 and above, pixels always have hard edges.
+    /// </summary>
+    public bool SmoothWhenReduced
+    {
+        get => GetValue(SmoothWhenReducedProperty);
+        set => SetValue(SmoothWhenReducedProperty, value);
+    }
+
+
+    /// <summary>
+    /// The brush behind the image. The default is transparent. While there is no image, a hatch is
+    /// drawn over it.
+    /// </summary>
+    public IBrush? Background
+    {
+        get => GetValue(BackgroundProperty);
+        set => SetValue(BackgroundProperty, value);
+    }
+
+
+    /// <summary>
+    /// The size of the image in pixels, or <see cref="Size.Empty"/> if there is no image.
+    /// </summary>
+    public Size ImageSize
+    {
+        get
+        {
+            VerifyAccess();
+            return _view.ImageSize;
+        }
+    }
+
+
+    /// <summary>
+    /// Where the whole image is drawn on the panel, which may extend beyond it. Empty if there is
+    /// nothing to display.
+    /// </summary>
+    public Rect PaintRect
+    {
+        get
+        {
+            VerifyAccess();
+            return ToPanel(_view.PaintRect);
+        }
+    }
+
+
+    /// <summary>
+    /// The palette that <see cref="GreyscalePaletteMode"/> and <see cref="CustomGreyscalePalette"/>
+    /// currently select.
+    /// </summary>
+    public GreyscalePalette EffectiveGreyscalePalette
+    {
+        get
+        {
+            VerifyAccess();
+            GreyscalePaletteMode mode = GreyscalePaletteMode;
+
+            return mode == GreyscalePaletteMode.Custom
+                ? CustomGreyscalePalette ?? GreyscalePalette.ForMode(GreyscalePaletteMode.Standard)
+                : GreyscalePalette.ForMode(mode);
+        }
+    }
+
+
+    /// <summary>
+    /// A scale factor applied when mapping image coordinates to the panel. The inverse is applied
+    /// when mapping the other way.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Clamped to the range 0.01 to 100. The default is 1. This does not affect how the image is
+    /// drawn, only the mapping methods.
+    /// </para>
+    /// <para>
+    /// Useful when positions come from an image of a different resolution. For example, positions
+    /// found in a full-size image that is displayed at half size need a scale factor of 0.5.
+    /// </para>
+    /// </remarks>
+    public float MapImageToDisplayScaleFactor
+    {
+        get
+        {
+            VerifyAccess();
+            return _view.MapImageToDisplayScaleFactor;
+        }
+
+        set
+        {
+            VerifyAccess();
+            _view.MapImageToDisplayScaleFactor = value;
+        }
+    }
+
+
+    /// <summary>
+    /// Copies an image and shows it. The source is not used after this returns.
+    /// </summary>
+    /// <remarks>
+    /// An image of the same size as the previous one keeps the view. One of a different size
+    /// returns to the centred display mode that a change of <see cref="Zoom"/> had left, if any.
+    /// </remarks>
+    /// <param name="source">
+    /// The image, or <see langword="null"/> (or a source with no pixels) to remove the image.
+    /// </param>
+    /// <exception cref="ArgumentException">The source is invalid; the previous image is kept.</exception>
+    public void SetImage(IImageSource? source)
+    {
+        VerifyAccess();
+        _buffer.SetImage(source);
+        OnImageReplaced();
+    }
+
+
+    /// <summary>
+    /// Copies an Avalonia bitmap and shows it, as <see cref="SetImage(IImageSource?)"/> does.
+    /// </summary>
+    /// <param name="image">The image, or <see langword="null"/> to remove the image.</param>
+    /// <exception cref="NotSupportedException">The bitmap's pixels cannot be read.</exception>
+    public void SetImage(Bitmap? image)
+    {
+        if (image is null)
+        {
+            ClearImage();
+            return;
+        }
+
+        // CopyPixels converts to the format of the bitmap it copies into.
+        using var copy = new WriteableBitmap(image.PixelSize, image.Dpi, PixelFormats.Bgra8888, AlphaFormat.Unpremul);
+        using ILockedFramebuffer frame = copy.Lock();
+        image.CopyPixels(frame);
+        SetImage(new FramebufferSource(frame));
+    }
+
+
+    /// <summary>
+    /// Removes the image.
+    /// </summary>
+    public void ClearImage() => SetImage((IImageSource?)null);
+
+
+    /// <summary>
+    /// Centres the image, keeping the zoom. Does nothing unless <see cref="DisplayMode"/> is
+    /// <see cref="BitmapDisplayMode.Free"/>, because the image is already centred in other modes.
+    /// </summary>
+    public void CentreImage()
+    {
+        VerifyAccess();
+        _view.Centre();
+        PublishView();
+    }
+
+
+    /// <summary>
+    /// Reads one pixel of the image, as it was supplied: the greyscale palette does not affect it.
+    /// </summary>
+    /// <param name="x">The column, from 0 at the left.</param>
+    /// <param name="y">The row, from 0 at the top.</param>
+    /// <param name="value">The pixel, or the default value if the result is <see langword="false"/>.</param>
+    /// <returns><see langword="false"/> if there is no image or the position is outside it.</returns>
+    public bool TryGetPixel(int x, int y, out PixelValue value)
+    {
+        VerifyAccess();
+        return _buffer.TryGetPixel(x, y, out value);
+    }
+
+
+    /// <summary>
+    /// Maps a position on the image to the panel.
+    /// </summary>
+    /// <param name="imagePoint">A position on the image.</param>
+    /// <param name="align">
+    /// <see cref="DisplayPixelAlign.Centre"/> adds half the displayed size of an image pixel, so that
+    /// a whole-numbered position maps to the middle of its pixel.
+    /// </param>
+    /// <returns>A position on the panel, or the origin if there is nothing to display.</returns>
+    public Point MapImageToDisplay(PointF imagePoint, DisplayPixelAlign align)
+    {
+        VerifyAccess();
+        PointF point = _view.MapImageToDisplay(imagePoint) + AlignmentOffset(align);
+        return new Point(point.X / _renderScaling, point.Y / _renderScaling);
+    }
+
+
+    /// <summary>
+    /// Maps a rectangle on the image to the panel.
+    /// </summary>
+    /// <param name="imageRect">A rectangle on the image.</param>
+    /// <param name="align">
+    /// <see cref="DisplayPixelAlign.Centre"/> moves the result by half the displayed size of an image
+    /// pixel. Its size is unaffected.
+    /// </param>
+    /// <returns>A rectangle on the panel, or an empty one if there is nothing to display.</returns>
+    public Rect MapImageToDisplay(RectangleF imageRect, DisplayPixelAlign align)
+    {
+        VerifyAccess();
+        RectangleF rect = _view.MapImageToDisplay(imageRect);
+        rect.Location += AlignmentOffset(align);
+        return ToPanel(rect);
+    }
+
+
+    /// <summary>
+    /// Maps a distance on the image to the panel.
+    /// </summary>
+    /// <param name="imageDistance">A distance in image pixels.</param>
+    /// <returns>A distance in device-independent units, or 0 if there is nothing to display.</returns>
+    public double MapImageToDisplay(float imageDistance)
+    {
+        VerifyAccess();
+        return _view.MapImageToDisplay(imageDistance) / _renderScaling;
+    }
+
+
+    /// <summary>
+    /// Maps a position on the panel, such as the pointer's, to the image.
+    /// </summary>
+    /// <param name="displayPoint">A position on the panel.</param>
+    /// <returns>
+    /// A position on the image, which may be outside it, or an empty point if there is nothing to
+    /// display.
+    /// </returns>
+    public PointF MapDisplayToImage(Point displayPoint)
+    {
+        VerifyAccess();
+        return _view.MapDisplayToImage(ToPhysical(displayPoint));
+    }
+
+
+    /// <summary>
+    /// Maps a rectangle on the panel to the image.
+    /// </summary>
+    /// <param name="displayRect">A rectangle on the panel.</param>
+    /// <returns>
+    /// A rectangle on the image, which may extend beyond it, or an empty one if there is nothing to
+    /// display.
+    /// </returns>
+    public RectangleF MapDisplayToImage(Rect displayRect)
+    {
+        VerifyAccess();
+        PointF topLeft = ToPhysical(displayRect.TopLeft);
+        PointF bottomRight = ToPhysical(displayRect.BottomRight);
+        return _view.MapDisplayToImage(RectangleF.FromLTRB(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y));
+    }
+
+
+    /// <inheritdoc/>
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+
+        _topLevel = TopLevel.GetTopLevel(this);
+
+        if (_topLevel is not null)
+        {
+            _topLevel.ScalingChanged += OnTopLevelScalingChanged;
+        }
+
+        UpdateDisplaySize();
+    }
+
+
+    /// <inheritdoc/>
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_topLevel is not null)
+        {
+            _topLevel.ScalingChanged -= OnTopLevelScalingChanged;
+            _topLevel = null;
+        }
+
+        base.OnDetachedFromVisualTree(e);
+    }
+
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == ZoomProperty)
+        {
+            OnZoomPropertyChanged();
+        }
+        else if (change.Property == DisplayModeProperty)
+        {
+            OnDisplayModePropertyChanged();
+        }
+        else if (change.Property == GreyscalePaletteModeProperty || change.Property == CustomGreyscalePaletteProperty)
+        {
+            _buffer.Palette = EffectiveGreyscalePalette;
+            InvalidateVisual();
+        }
+        else if (change.Property == BoundsProperty)
+        {
+            UpdateDisplaySize();
+        }
+    }
+
+
+    private static double CoerceZoom(AvaloniaObject panel, double value)
+    {
+        // The view holds the zoom as a float. A value it accepts is returned untouched, so that the
+        // app reads back exactly what it set.
+        float zoom = (float)value;
+        float limited = VirtualDisplay.LimitZoom(zoom);
+        return limited == zoom ? value : limited;
+    }
+
+
+    private void OnZoomPropertyChanged()
+    {
+        float zoom = (float)Zoom;
+
+        if (zoom == _view.Zoom)
+        {
+            return; // PublishView is reporting the view's own zoom.
+        }
+
+        if (_view.Mode != BitmapDisplayMode.Free)
+        {
+            _modeToRestore = _view.Mode;
+            _view.Mode = BitmapDisplayMode.Free;
+        }
+
+        _view.Zoom = zoom;
+        PublishView();
+    }
+
+
+    private void OnDisplayModePropertyChanged()
+    {
+        if (DisplayMode == _view.Mode)
+        {
+            return; // PublishView is reporting the view's own mode.
+        }
+
+        _modeToRestore = null;
+        _view.Mode = DisplayMode;
+        PublishView();
+    }
+
+
+    private void OnTopLevelScalingChanged(object? sender, EventArgs e) => UpdateDisplaySize();
+
+
+    private void UpdateDisplaySize()
+    {
+        _renderScaling = _topLevel?.RenderScaling ?? _renderScaling;
+
+        _view.DisplaySize = new Size(
+            (int)Math.Round(Bounds.Width * _renderScaling),
+            (int)Math.Round(Bounds.Height * _renderScaling));
+
+        PublishView();
+    }
+
+
+    /// <summary>
+    /// Updates the view after the buffer's image has changed.
+    /// </summary>
+    private void OnImageReplaced()
+    {
+        Size previousSize = _view.ImageSize;
+        bool sizeChanged = previousSize != _buffer.Size;
+
+        if (sizeChanged)
+        {
+            _view.ImageSize = _buffer.Size;
+
+            // A zoom set while there was no image was meant for this one, so it is kept.
+            if (!previousSize.IsEmpty && _modeToRestore is { } mode)
+            {
+                _modeToRestore = null;
+                _view.Mode = mode;
+            }
+        }
+
+        // The pixels have changed even if the view has not.
+        InvalidateVisual();
+        PublishView(sizeChanged);
+    }
+
+
+    /// <summary>
+    /// Brings the properties into line with the view, then raises the events for what changed.
+    /// Call this after every change to the view.
+    /// </summary>
+    /// <remarks>
+    /// Handlers and bindings may change the view again from inside this. That is safe because the
+    /// view is read afresh at each step.
+    /// </remarks>
+    private void PublishView(bool imageSizeChanged = false)
+    {
+        // SetCurrentValue leaves the app's bindings in place.
+        if (DisplayMode != _view.Mode)
+        {
+            SetCurrentValue(DisplayModeProperty, _view.Mode);
+        }
+
+        if ((float)Zoom != _view.Zoom)
+        {
+            SetCurrentValue(ZoomProperty, _view.Zoom);
+        }
+
+        if (imageSizeChanged)
+        {
+            ImageSizeChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        Rect paintRect = PaintRect;
+
+        if (_reportedPaintRect != paintRect)
+        {
+            _reportedPaintRect = paintRect;
+            PaintRectChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+
+    private SizeF AlignmentOffset(DisplayPixelAlign align) =>
+        align == DisplayPixelAlign.Centre && _view.AnythingToDisplay ? _view.SizeOfHalfDisplayPixel : SizeF.Empty;
+
+
+    private PointF ToPhysical(Point point) =>
+        new((float)(point.X * _renderScaling), (float)(point.Y * _renderScaling));
+
+
+    private Rect ToPanel(RectangleF physical) => new(
+        physical.X / _renderScaling,
+        physical.Y / _renderScaling,
+        physical.Width / _renderScaling,
+        physical.Height / _renderScaling);
+
+
+    /// <summary>
+    /// The pixels of a locked <see cref="PixelFormats.Bgra8888"/> bitmap.
+    /// </summary>
+    private sealed class FramebufferSource(ILockedFramebuffer frame) : IImageSource
+    {
+        public int Width => frame.Size.Width;
+
+        public int Height => frame.Size.Height;
+
+        public int Stride => frame.RowBytes;
+
+        public IntPtr Scan0 => frame.Address;
+
+        public PixelFormat PixelFormat => PixelFormat.Bgra32;
+    }
+}

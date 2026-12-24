@@ -58,7 +58,7 @@ public enum GreyscalePaletteMode
     Inferno,
 
     /// <summary>
-    /// The palette in <c>BitmapDisplayPanel.CustomGreyscalePalette</c>, or
+    /// The palette in <see cref="BitmapDisplayPanel.CustomGreyscalePalette"/>, or
     /// <see cref="Standard"/> while that is <see langword="null"/>.
     /// </summary>
     Custom,

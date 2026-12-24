@@ -53,6 +53,10 @@ public partial class BitmapDisplayPanel
     // during the drag: the app must be told all the way through that the drag is not for it.
     private IPointer? _panningPointer;
 
+    // Whether the right button, still held, has been used by a selection tool, so that its release must not open the
+    // context menu.
+    private bool _isRightPressUsed;
+
     // ViewSource while this panel is in a visual tree, otherwise null. The source holds a reference
     // to this panel through its event, so staying subscribed would keep a discarded panel alive.
     private BitmapDisplayPanel? _followedPanel;
@@ -207,6 +211,7 @@ public partial class BitmapDisplayPanel
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        _isRightPressUsed = false; // The release of the last press may have been lost.
         RoutePress(e);
     }
 
@@ -245,6 +250,13 @@ public partial class BitmapDisplayPanel
     /// <inheritdoc/>
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        // Before the base class, which opens the context menu. Handling the press does not prevent that.
+        if (_isRightPressUsed)
+        {
+            _isRightPressUsed = false;
+            e.Handled = true;
+        }
+
         base.OnPointerReleased(e);
         RouteRelease(e);
     }
@@ -254,6 +266,7 @@ public partial class BitmapDisplayPanel
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        _isRightPressUsed = false;
 
         if (e.Pointer == _dragPointer)
         {
@@ -319,16 +332,32 @@ public partial class BitmapDisplayPanel
         {
             e.Handled = true;
         }
-        else if (button == MouseButton.Right
-            && _dragPointer is null
-            && CurrentMapping() is { } mapping
-            && ActiveTool?.HandleRightPress(e.GetPosition(this), mapping) == true)
+        else if (button == MouseButton.Right && _dragPointer is null)
         {
-            e.Handled = true;
+            OfferRightPress(e);
         }
 
         UpdateCursor(e);
         RaiseImagePointerEvent(ImagePointerPressed, e, button, isPanning: e.Pointer == _panningPointer);
+    }
+
+
+    private void OfferRightPress(PointerEventArgs e)
+    {
+        if (CurrentMapping() is not { } mapping || ActiveTool is not { } tool) { return; }
+
+        // Set first, so that it is cleared if a handler of the tool's event makes the panel lose the capture: the
+        // release then goes elsewhere.
+        _isRightPressUsed = true;
+
+        if (tool.HandleRightPress(e.GetPosition(this), mapping))
+        {
+            e.Handled = true;
+        }
+        else
+        {
+            _isRightPressUsed = false;
+        }
     }
 
 
@@ -425,6 +454,11 @@ public partial class BitmapDisplayPanel
         _dragPosition = e.GetPosition(this);
         e.Pointer.Capture(this);
         e.Handled = true;
+
+        if (_dragKind == DragKind.Tool)
+        {
+            ContinueToolDrag(e); // The press may already have changed something, such as adding a point.
+        }
     }
 
 

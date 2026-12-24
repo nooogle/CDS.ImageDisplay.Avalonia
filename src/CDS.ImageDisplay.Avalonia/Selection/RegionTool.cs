@@ -185,8 +185,8 @@ public sealed class RegionTool : SelectionTool
 
 
     /// <inheritdoc/>
-    internal override StandardCursorType? CursorAt(Point position, OverlayMapping mapping) =>
-        CurrentDrag?.Cursor ?? (CanEdit ? CursorFor(GripAt(position, mapping)) : null);
+    private protected override StandardCursorType? CursorForPress(Point position, OverlayMapping mapping) =>
+        CursorFor(GripAt(position, mapping));
 
 
     /// <inheritdoc/>

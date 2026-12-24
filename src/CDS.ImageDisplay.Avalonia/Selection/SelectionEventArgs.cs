@@ -30,3 +30,29 @@ public sealed class LineEventArgs : EventArgs
     /// </summary>
     public ImageLine? Line { get; }
 }
+
+
+/// <summary>
+/// Data for the events of a <see cref="PointsTool"/>.
+/// </summary>
+public sealed class PointsEventArgs : EventArgs
+{
+    internal PointsEventArgs(IReadOnlyList<PointF> points, int index)
+    {
+        Points = points;
+        Index = index;
+    }
+
+
+    /// <summary>
+    /// All the points in image coordinates. The list never changes, so it can be kept.
+    /// </summary>
+    public IReadOnlyList<PointF> Points { get; }
+
+
+    /// <summary>
+    /// The index of the point that was added, moved or removed. One that was removed, or whose adding was
+    /// interrupted, had this index but is no longer in <see cref="Points"/>.
+    /// </summary>
+    public int Index { get; }
+}

@@ -161,6 +161,8 @@ public partial class BitmapDisplayPanel : Control
         RegionTool.PropertyChanged += (_, _) => UpdateCursor();
         LineTool = new LineTool(RequestOverlayRepaint);
         LineTool.PropertyChanged += (_, _) => UpdateCursor();
+        PointsTool = new PointsTool(RequestOverlayRepaint);
+        PointsTool.PropertyChanged += (_, _) => UpdateCursor();
     }
 
 

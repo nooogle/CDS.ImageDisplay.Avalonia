@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -9,7 +10,7 @@ using RectangleF = System.Drawing.RectangleF;
 namespace CDS.ImageDisplay.Selection;
 
 /// <summary>
-/// Draws the parts that the selection tools have in common: coloured lines and handles with a black edge,
+/// Draws the parts that the selection tools have in common: coloured lines, handles and markers with a black edge,
 /// which shows them on an image of any colour. Their sizes do not change with zoom.
 /// </summary>
 /// <remarks>
@@ -24,6 +25,12 @@ internal static class SelectionDrawing
     // The handle's width includes its edge.
     private const double HandleSize = 8;
     private const double HandleEdgeThickness = 1;
+
+    private const double MarkerRadius = 6;
+    private const double MarkerDotSize = 3;
+
+    // From the centre of a marker to the top-left corner of its number, both across and down.
+    private const double NumberOffset = MarkerRadius;
 
     private static readonly ImmutablePen s_edgePen = new(Brushes.Black.ToImmutable(), EdgeThickness);
     private static readonly ImmutablePen s_handlePen = new(Brushes.Black.ToImmutable(), HandleEdgeThickness);
@@ -78,5 +85,68 @@ internal static class SelectionDrawing
     }
 
 
+    /// <summary>Draws a numbered circle with a dot in the middle, at a position on the panel.</summary>
+    public static void DrawMarker(
+        DrawingContext context, OverlayMapping mapping, Point centre, MarkerNumber number, Color color)
+    {
+        // Moved by up to half a physical pixel, which makes the dot sharp and keeps it in the middle of the circle.
+        centre = new Point(mapping.Snap(centre.X, MarkerDotSize), mapping.Snap(centre.Y, MarkerDotSize));
+
+        context.DrawEllipse(null, s_edgePen, centre, MarkerRadius, MarkerRadius);
+        context.DrawEllipse(null, CreateLinePen(color), centre, MarkerRadius, MarkerRadius);
+
+        const double dotRadius = MarkerDotSize / 2;
+        context.FillRectangle(
+            OverlayPens.CreateBrush(color),
+            new Rect(centre.X - dotRadius, centre.Y - dotRadius, MarkerDotSize, MarkerDotSize));
+
+        Point corner = centre + new Vector(NumberOffset, NumberOffset);
+        context.DrawText(number.Shadow, corner + new Vector(MarkerNumber.ShadowOffset, MarkerNumber.ShadowOffset));
+        context.DrawText(number.Text, corner);
+    }
+
+
+    /// <summary>
+    /// Whether any part of a marker may be in view. It needs no text to be laid out, so it can be a little generous.
+    /// </summary>
+    public static bool IsMarkerInView(Point centre, int number, Size panelSize)
+    {
+        // The last unit is for snapping.
+        const double reach = MarkerRadius + (EdgeThickness / 2) + 1;
+
+        // No digit is wider than the font size, and no line of text is twice as high.
+        int digits = number.ToString(CultureInfo.InvariantCulture).Length;
+        double reachRight = NumberOffset + MarkerNumber.ShadowOffset + (digits * MarkerNumber.FontSize) + 1;
+        const double reachDown = NumberOffset + MarkerNumber.ShadowOffset + (2 * MarkerNumber.FontSize) + 1;
+
+        return centre.X - reach < panelSize.Width
+            && centre.Y - reach < panelSize.Height
+            && centre.X + reachRight > 0
+            && centre.Y + reachDown > 0;
+    }
+
+
     private static ImmutablePen CreateLinePen(Color color) => new(OverlayPens.CreateBrush(color), LineThickness);
+}
+
+
+/// <summary>
+/// The laid-out number of a marker. Create it on the UI thread only.
+/// </summary>
+internal sealed class MarkerNumber(int number, Color color)
+{
+    /// <summary>The font size, in device-independent units.</summary>
+    public const double FontSize = 11;
+
+    /// <summary>How far the shadow is to the right of the number, and below it.</summary>
+    public const double ShadowOffset = 1;
+
+    /// <summary>The number in the marker's colour.</summary>
+    public FormattedText Text { get; } = Create(number, color);
+
+    /// <summary>The number in black, to draw under <see cref="Text"/>.</summary>
+    public FormattedText Shadow { get; } = Create(number, Color.Black);
+
+    private static FormattedText Create(int number, Color color) => TextShape.CreateFormattedText(
+        number.ToString(CultureInfo.InvariantCulture), color, FontSize, FontFamily.DefaultFontFamilyName, Overlays.FontStyle.Bold);
 }

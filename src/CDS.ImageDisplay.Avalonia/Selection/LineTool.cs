@@ -140,8 +140,8 @@ public sealed class LineTool : SelectionTool
 
 
     /// <inheritdoc/>
-    internal override StandardCursorType? CursorAt(Point position, OverlayMapping mapping) =>
-        CurrentDrag?.Cursor ?? (CanEdit ? CursorFor(GripAt(position, mapping)) : null);
+    private protected override StandardCursorType? CursorForPress(Point position, OverlayMapping mapping) =>
+        CursorFor(GripAt(position, mapping));
 
 
     /// <inheritdoc/>
@@ -157,7 +157,7 @@ public sealed class LineTool : SelectionTool
             clicked: grip is null ? null : _line,
             follow: _line is { } line && grip is { } held
                 ? pointer => Move(line, held, pointer.X - start.X, pointer.Y - start.Y)
-                : pointer => Between(Limit(start), Limit(pointer)),
+                : pointer => Between(LimitToImage(start), LimitToImage(pointer)),
             report: dragged => LineDragging?.Invoke(this, new LineEventArgs(dragged)),
             commit: ChangeByUser);
     }
@@ -220,7 +220,7 @@ public sealed class LineTool : SelectionTool
     /// </summary>
     private ImageLine? Move(ImageLine line, Grip grip, float distanceX, float distanceY)
     {
-        PointF Moved(PointF end) => Limit(new PointF(end.X + distanceX, end.Y + distanceY));
+        PointF Moved(PointF end) => LimitToImage(new PointF(end.X + distanceX, end.Y + distanceY));
 
         switch (grip)
         {
@@ -251,17 +251,8 @@ public sealed class LineTool : SelectionTool
         Math.Clamp(distance, -Math.Min(first, second), MathF.BitDecrement(length) - Math.Max(first, second));
 
 
-    // The largest position is just short of the image's far edge, so that there is always a pixel under it.
-    private PointF Limit(PointF position) => new(
-        Math.Clamp(position.X, 0, MathF.BitDecrement(ImageSize.Width)),
-        Math.Clamp(position.Y, 0, MathF.BitDecrement(ImageSize.Height)));
-
-
     private ImageLine? LimitToImage(ImageLine? line) =>
-        line is { } ends && !ImageSize.IsEmpty ? new ImageLine(Limit(ends.Start), Limit(ends.End)) : line;
-
-
-    private static bool IsFinite(PointF position) => float.IsFinite(position.X) && float.IsFinite(position.Y);
+        line is { } ends && !ImageSize.IsEmpty ? new ImageLine(LimitToImage(ends.Start), LimitToImage(ends.End)) : line;
 
 
     /// <summary>

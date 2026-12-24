@@ -115,12 +115,20 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
+    /// The numbered points, which are drawn in every <see cref="MouseMode"/>. The user can change them while it is
+    /// <see cref="ImageMouseMode.Points"/>.
+    /// </summary>
+    public PointsTool PointsTool { get; }
+
+
+    /// <summary>
     /// The selection tool that <see cref="MouseMode"/> chooses, if any.
     /// </summary>
     private SelectionTool? ActiveTool => MouseMode switch
     {
         ImageMouseMode.Region => RegionTool,
         ImageMouseMode.Line => LineTool,
+        ImageMouseMode.Points => PointsTool,
         _ => null,
     };
 
@@ -183,6 +191,7 @@ public partial class BitmapDisplayPanel
         Size size = MappedImageSize();
         RegionTool.SetImageSize(size);
         LineTool.SetImageSize(size);
+        PointsTool.SetImageSize(size);
     }
 
 
@@ -202,15 +211,20 @@ public partial class BitmapDisplayPanel
 
     private void DrawSelection(DrawingContext context, Rect bounds)
     {
-        if (CurrentMapping() is not { } mapping || ActiveTool is not { IsVisible: true } tool)
-        {
-            return;
-        }
+        if (CurrentMapping() is not { } mapping) { return; }
 
         // Clipped here too, because an app can turn ClipToBounds off.
         using (context.PushClip(bounds))
         {
-            tool.Draw(context, mapping, bounds.Size);
+            // The points are shown in every mode, under the region or line.
+            DrawTool(PointsTool);
+
+            if (ActiveTool is { } active && active != PointsTool) { DrawTool(active); }
+        }
+
+        void DrawTool(SelectionTool tool)
+        {
+            if (tool.IsVisible) { tool.Draw(context, mapping, bounds.Size); }
         }
     }
 

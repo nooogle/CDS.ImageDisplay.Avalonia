@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CDS.ImageDisplay.Display;
 using CDS.ImageDisplay.Overlays;
 using Color = System.Drawing.Color;
+using PointF = System.Drawing.PointF;
 using Size = System.Drawing.Size;
 
 namespace CDS.ImageDisplay.Selection;
@@ -231,7 +232,8 @@ public abstract class SelectionTool : AvaloniaObject
     /// The cursor that shows what a press would do, or what the drag in progress is doing.
     /// </summary>
     /// <returns><see langword="null"/> for the app's own cursor.</returns>
-    internal abstract StandardCursorType? CursorAt(Avalonia.Point position, OverlayMapping mapping);
+    internal StandardCursorType? CursorAt(Avalonia.Point position, OverlayMapping mapping) =>
+        CurrentDrag?.Cursor ?? (CanEdit ? CursorForPress(position, mapping) : null);
 
 
     /// <summary>
@@ -251,9 +253,36 @@ public abstract class SelectionTool : AvaloniaObject
 
 
     /// <summary>
+    /// The cursor that shows what a press of the left button would do. Called only while <see cref="CanEdit"/> is
+    /// true.
+    /// </summary>
+    /// <returns><see langword="null"/> if the press is not for this tool.</returns>
+    private protected abstract StandardCursorType? CursorForPress(Avalonia.Point position, OverlayMapping mapping);
+
+
+    /// <summary>
     /// Changes the selection as needed for an image of a new size, which <see cref="ImageSize"/> now has.
     /// </summary>
     private protected abstract void FitSelectionToImage();
+
+
+    /// <summary>
+    /// Whether there is a pixel of the image under a position.
+    /// </summary>
+    private protected bool IsOnImage(PointF position) =>
+        position.X >= 0 && position.X < ImageSize.Width && position.Y >= 0 && position.Y < ImageSize.Height;
+
+
+    /// <summary>
+    /// The nearest position that is on the image.
+    /// </summary>
+    private protected PointF LimitToImage(PointF position) => new(
+        // The largest is just short of the image's far edge, so that there is always a pixel under it.
+        Math.Clamp(position.X, 0, MathF.BitDecrement(ImageSize.Width)),
+        Math.Clamp(position.Y, 0, MathF.BitDecrement(ImageSize.Height)));
+
+
+    private protected static bool IsFinite(PointF position) => float.IsFinite(position.X) && float.IsFinite(position.Y);
 
 
     /// <summary>

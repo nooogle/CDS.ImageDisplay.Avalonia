@@ -10,6 +10,9 @@ internal static class DemoImages
     /// <summary>The side of the checkerboard area of <see cref="CreateTestImage"/>, in pixels.</summary>
     public const int CheckerboardSize = 400;
 
+    /// <summary>The radius of the ball in a live frame, in pixels.</summary>
+    public const int BallRadius = 90;
+
     private static readonly Scalar s_white = new(255, 255, 255);
     private static readonly Scalar s_black = new(0, 0, 0);
 
@@ -51,7 +54,8 @@ internal static class DemoImages
     /// <param name="background">The image from <see cref="CreateLiveBackground"/>.</param>
     /// <param name="number">The frame number, from 0.</param>
     /// <param name="time">The time since the first frame.</param>
-    public static void DrawLiveFrame(Mat frame, Mat background, int number, TimeSpan time)
+    /// <returns>The centre of the ball.</returns>
+    public static Point DrawLiveFrame(Mat frame, Mat background, int number, TimeSpan time)
     {
         background.CopyTo(frame);
 
@@ -60,8 +64,10 @@ internal static class DemoImages
         var ball = new Point(centre.X + (int)(450 * Math.Cos(angle)), centre.Y + (int)(300 * Math.Sin(angle)));
 
         Cv2.Line(frame, centre, ball, s_black, 6, LineTypes.AntiAlias);
-        Cv2.Circle(frame, ball, 90, s_white, -1, LineTypes.AntiAlias);
+        Cv2.Circle(frame, ball, BallRadius, s_white, -1, LineTypes.AntiAlias);
         Cv2.PutText(frame, $"Live frame {number}", new Point(40, 90), HersheyFonts.HersheySimplex, 2, s_white, 4, LineTypes.AntiAlias);
+
+        return ball;
     }
 
 

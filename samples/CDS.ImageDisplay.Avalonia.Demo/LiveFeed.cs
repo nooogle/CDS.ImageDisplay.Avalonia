@@ -11,7 +11,7 @@ internal sealed class LiveFeed : IDisposable
     private static readonly TimeSpan s_frameInterval = TimeSpan.FromSeconds(1.0 / 30);
 
     private readonly Func<Mat> _createBackground;
-    private readonly Action<Mat, Mat> _show;
+    private readonly Action<Mat, Mat, Point, int> _show;
     private readonly Action<Exception> _failed;
     private readonly CancellationTokenSource _stop = new();
     private readonly Thread _thread;
@@ -28,11 +28,11 @@ internal sealed class LiveFeed : IDisposable
     /// <param name="filter">The first value of <see cref="Filter"/>.</param>
     /// <param name="createBackground">Called once, on the worker thread, for the picture behind the moving shapes.</param>
     /// <param name="show">
-    /// Called on the worker thread with each frame and its filtered copy, which are reused afterwards. It
-    /// must not wait for the thread that disposes this.
+    /// Called on the worker thread with each frame, its filtered copy, the centre of the ball and the frame
+    /// number. The images are reused afterwards. It must not wait for the thread that disposes this.
     /// </param>
     /// <param name="failed">Called on the worker thread if an error has ended the feed.</param>
-    public LiveFeed(ImageFilter filter, Func<Mat> createBackground, Action<Mat, Mat> show, Action<Exception> failed)
+    public LiveFeed(ImageFilter filter, Func<Mat> createBackground, Action<Mat, Mat, Point, int> show, Action<Exception> failed)
     {
         _filter = filter;
         _createBackground = createBackground;
@@ -53,6 +53,14 @@ internal sealed class LiveFeed : IDisposable
         get => _filter;
         set => _filter = value;
     }
+
+
+    /// <summary>The centre of the ball in the last frame. Read it only after <see cref="Stop"/>.</summary>
+    public Point BallCentre { get; private set; }
+
+
+    /// <summary>The number of the last frame, from 0. Read it only after <see cref="Stop"/>.</summary>
+    public int FrameNumber { get; private set; }
 
 
     /// <summary>
@@ -102,9 +110,10 @@ internal sealed class LiveFeed : IDisposable
         for (int number = 0; number == 0 || !stop.IsCancellationRequested; number++)
         {
             TimeSpan start = clock.Elapsed;
-            DemoImages.DrawLiveFrame(_frame, background, number, start);
+            BallCentre = DemoImages.DrawLiveFrame(_frame, background, number, start);
+            FrameNumber = number;
             ImageFilters.Apply(_frame, _filter, filtered, steadyScale: true);
-            _show(_frame, filtered);
+            _show(_frame, filtered, BallCentre, number);
 
             TimeSpan spare = s_frameInterval - (clock.Elapsed - start);
 

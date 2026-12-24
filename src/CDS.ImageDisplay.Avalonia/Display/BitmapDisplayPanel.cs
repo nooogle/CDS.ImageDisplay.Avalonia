@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CDS.ImageDisplay.Overlays;
 using Bitmap = Avalonia.Media.Imaging.Bitmap;
 using Point = Avalonia.Point;
 using Size = System.Drawing.Size;
@@ -34,7 +35,8 @@ namespace CDS.ImageDisplay.Display;
 /// </para>
 /// <para>
 /// <see cref="SetImage(IImageSource?)"/>, <see cref="SetImage(Bitmap?)"/> and <see cref="ClearImage"/>
-/// can be called from any thread. Everything else is for the UI thread only.
+/// can be called from any thread, and <see cref="Overlays"/> can be used from any thread. Everything else is
+/// for the UI thread only.
 /// </para>
 /// </remarks>
 public partial class BitmapDisplayPanel : Control
@@ -151,6 +153,7 @@ public partial class BitmapDisplayPanel : Control
     public BitmapDisplayPanel()
     {
         _view = new VirtualDisplay((_, _) => InvalidateVisual());
+        Overlays = new OverlayManager(RequestOverlayRepaint);
     }
 
 
@@ -352,7 +355,7 @@ public partial class BitmapDisplayPanel : Control
     /// <remarks>
     /// <para>
     /// Clamped to the range 0.01 to 100. The default is 1. This does not affect how the image is
-    /// drawn, only the mapping methods.
+    /// drawn, only the mapping methods and the positions and sizes of <see cref="Overlays"/>.
     /// </para>
     /// <para>
     /// Useful when positions come from an image of a different resolution. For example, positions
@@ -371,6 +374,7 @@ public partial class BitmapDisplayPanel : Control
         {
             VerifyAccess();
             _view.MapImageToDisplayScaleFactor = value;
+            RequestOverlayRepaint();
         }
     }
 

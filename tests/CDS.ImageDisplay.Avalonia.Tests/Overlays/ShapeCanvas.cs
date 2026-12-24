@@ -19,7 +19,13 @@ internal static class ShapeCanvas
     /// Draws <paramref name="shapes"/> on black and returns the pixels, indexed [x, y]. The canvas has
     /// <see cref="OverlayMapping.RenderScaling"/> pixels per unit. Call on the headless UI thread.
     /// </summary>
-    public static Color[,] Draw(OverlayMapping mapping, params OverlayShape[] shapes)
+    public static Color[,] Draw(OverlayMapping mapping, params OverlayShape[] shapes) => Draw(mapping, context =>
+    {
+        foreach (OverlayShape shape in shapes) { shape.Draw(context, mapping); }
+    });
+
+    /// <summary>As the other overload, but calls <paramref name="draw"/> to draw on the canvas.</summary>
+    public static Color[,] Draw(OverlayMapping mapping, Action<DrawingContext> draw)
     {
         double dpi = 96 * mapping.RenderScaling;
         using var bitmap = new RenderTargetBitmap(new PixelSize(Size, Size), new Vector(dpi, dpi));
@@ -27,7 +33,7 @@ internal static class ShapeCanvas
         using (DrawingContext context = bitmap.CreateDrawingContext())
         {
             context.FillRectangle(Brushes.Black, new Rect(bitmap.Size));
-            foreach (OverlayShape shape in shapes) { shape.Draw(context, mapping); }
+            draw(context);
         }
 
         return ReadPixels(bitmap);

@@ -6,7 +6,7 @@ using Avalonia.Media.Immutable;
 namespace CDS.ImageDisplay.Display;
 
 /// <content>
-/// Drawing the background, the image, the hatch shown while there is no image, and the paint hooks.
+/// Drawing the background, the image, the hatch shown while there is no image, the overlays and the paint hooks.
 /// </content>
 public partial class BitmapDisplayPanel
 {
@@ -15,6 +15,11 @@ public partial class BitmapDisplayPanel
 
     private static readonly IImmutableSolidColorBrush s_hatchFill = new ImmutableSolidColorBrush(Color.FromRgb(48, 48, 48));
     private static readonly IPen s_hatchPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(88, 88, 88)));
+
+    // Whether this thread is inside the Render of any panel. Shared by all panels, because Avalonia throws if
+    // any control in a window is invalidated while the window is rendering.
+    [ThreadStatic]
+    private static bool s_isRendering;
 
 
     /// <summary>
@@ -31,7 +36,8 @@ public partial class BitmapDisplayPanel
     /// Call <see cref="Visual.InvalidateVisual"/> to ask for a repaint, for example when what the
     /// handler draws has changed. Do not call it from inside a handler, nor change anything that
     /// repaints the panel, such as the zoom or the image: Avalonia throws if a control is invalidated
-    /// while it is rendering. Post the change to the dispatcher instead.
+    /// while it is rendering. Post the change to the dispatcher instead. <see cref="Overlays"/> can be
+    /// changed from a handler: it posts its own repaint.
     /// </para>
     /// <para>
     /// An exception thrown by a handler stops the window drawing.
@@ -41,7 +47,7 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
-    /// Raised during each repaint, after everything else has been drawn.
+    /// Raised during each repaint, after everything else has been drawn, including the overlays.
     /// </summary>
     /// <remarks>
     /// The rules for <see cref="PaintUnder"/> apply.
@@ -54,6 +60,22 @@ public partial class BitmapDisplayPanel
     {
         if (context is null) { throw new ArgumentNullException(nameof(context)); }
 
+        bool wasRendering = s_isRendering;
+        s_isRendering = true;
+
+        try
+        {
+            RenderLayers(context);
+        }
+        finally
+        {
+            s_isRendering = wasRendering;
+        }
+    }
+
+
+    private void RenderLayers(DrawingContext context)
+    {
         var bounds = new Rect(Bounds.Size);
 
         // Always filled, even if only with transparency: an area where nothing is drawn receives
@@ -71,6 +93,7 @@ public partial class BitmapDisplayPanel
             DrawNoImageHatch(context, bounds);
         }
 
+        DrawOverlays(context, bounds);
         RaisePaintHook(PaintOver, context, bounds);
     }
 

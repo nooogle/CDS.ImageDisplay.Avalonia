@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using CDS.ImageDisplay.Display;
@@ -23,7 +24,7 @@ internal static class DemoOverlays
     private const double ShadowOffset = 10;
 
     private static readonly IImmutableSolidColorBrush s_shadowBrush = new ImmutableSolidColorBrush(Colors.Black, 0.6);
-    private static readonly IPen s_gridPen = new ImmutablePen(new ImmutableSolidColorBrush(Colors.White, 0.5));
+    private static readonly IImmutableSolidColorBrush s_gridBrush = new ImmutableSolidColorBrush(Colors.White, 0.5);
 
 
     /// <summary>
@@ -104,20 +105,27 @@ internal static class DemoOverlays
         var panel = (BitmapDisplayPanel)sender!;
         Rect visible = panel.PaintRect.Intersect(new Rect(panel.Bounds.Size));
 
-        // Smoothing would make the lines differ in width and brightness.
+        // Each line covers the same whole number of physical pixels, or they would differ in width or brightness.
+        double scale = TopLevel.GetTopLevel(panel)?.RenderScaling ?? 1;
+        double physicalWidth = Math.Max(1, Math.Round(scale));
+        double width = physicalWidth / scale;
+
         using (e.Context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
         {
             for (int x = GridSpacing; x < panel.ImageSize.Width; x += GridSpacing)
             {
                 double across = panel.MapImageToDisplay(new PointF(x, 0), DisplayPixelAlign.TopLeft).X;
-                e.Context.DrawLine(s_gridPen, new Point(across, visible.Top), new Point(across, visible.Bottom));
+                e.Context.FillRectangle(s_gridBrush, new Rect(LineStart(across), visible.Top, width, visible.Height));
             }
 
             for (int y = GridSpacing; y < panel.ImageSize.Height; y += GridSpacing)
             {
                 double down = panel.MapImageToDisplay(new PointF(0, y), DisplayPixelAlign.TopLeft).Y;
-                e.Context.DrawLine(s_gridPen, new Point(visible.Left, down), new Point(visible.Right, down));
+                e.Context.FillRectangle(s_gridBrush, new Rect(visible.Left, LineStart(down), visible.Width, width));
             }
         }
+
+        // The edge of a line centred as near as possible to a position.
+        double LineStart(double centre) => Math.Round((centre * scale) - (physicalWidth / 2)) / scale;
     }
 }

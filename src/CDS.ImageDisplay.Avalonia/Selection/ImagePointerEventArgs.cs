@@ -37,6 +37,11 @@ public sealed class ImagePointerEventArgs : EventArgs
     /// The pixel under the pointer: <see cref="ImagePosition"/> rounded down. It is outside the image
     /// if the pointer is.
     /// </summary>
+    /// <remarks>
+    /// When <see cref="BitmapDisplayPanel.MapImageToDisplayScaleFactor"/> is not 1, this is not one of the image's
+    /// own pixels. For <see cref="BitmapDisplayPanel.TryGetPixel"/>, multiply <see cref="ImagePosition"/> by that
+    /// factor and round down instead.
+    /// </remarks>
     public Point Pixel => new((int)MathF.Floor(ImagePosition.X), (int)MathF.Floor(ImagePosition.Y));
 
 

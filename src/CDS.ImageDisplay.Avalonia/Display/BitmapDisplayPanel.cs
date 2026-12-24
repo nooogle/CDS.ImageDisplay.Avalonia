@@ -371,6 +371,11 @@ public partial class BitmapDisplayPanel : Control
     /// Useful when positions come from an image of a different resolution. For example, positions
     /// found in a full-size image that is displayed at half size need a scale factor of 0.5.
     /// </para>
+    /// <para>
+    /// The region and line are clipped after each change of this and of the image's size. When both change
+    /// together, set this first if it gets smaller, and the image first if this gets larger. Otherwise part of a
+    /// selection may be lost in between.
+    /// </para>
     /// </remarks>
     public float MapImageToDisplayScaleFactor
     {

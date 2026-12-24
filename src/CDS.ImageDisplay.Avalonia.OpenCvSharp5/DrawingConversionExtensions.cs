@@ -64,8 +64,8 @@ public static class DrawingConversionExtensions
     /// Nothing is shifted: the pixel whose top-left corner is (10, 10) holds every position from
     /// there up to, but not including, (11, 11), and OpenCV calls that pixel (10, 10). Do not get
     /// there through <see cref="ToPixelCentrePoint2f"/> and OpenCvSharp's own
-    /// <c>Point2f.ToPoint()</c>, which drops the fraction: 9.6, whose nearest pixel centre is 10,
-    /// becomes 9.
+    /// <c>Point2f.ToPoint()</c>, which drops the fraction: a position of 10.1 here is 9.6 to OpenCV,
+    /// which <c>ToPoint()</c> makes 9, although the position is in pixel 10.
     /// </remarks>
     /// <param name="point">A position measured as this library does.</param>
     /// <returns>The pixel under the position.</returns>

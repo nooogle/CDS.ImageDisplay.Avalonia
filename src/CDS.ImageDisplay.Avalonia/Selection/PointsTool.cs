@@ -98,6 +98,11 @@ public sealed class PointsTool : SelectionTool
     /// <para>
     /// The source of a two-way binding receives the copy, so its type must be <see cref="IReadOnlyList{T}"/>.
     /// </para>
+    /// <para>
+    /// The panel's <see cref="BitmapDisplayPanel.PointsTool"/> is read-only, so XAML cannot bind this to a view model.
+    /// Bind it in code:
+    /// <code>panel.PointsTool.Bind(PointsTool.PointsProperty, new Binding("Points") { Source = viewModel });</code>
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A coordinate is not a finite number.</exception>

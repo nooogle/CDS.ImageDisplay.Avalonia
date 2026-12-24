@@ -90,6 +90,11 @@ public sealed class LineTool : SelectionTool
     /// The source of a two-way binding receives the limited line only if that differs from the line the tool
     /// already had. Otherwise the source keeps the value it supplied.
     /// </para>
+    /// <para>
+    /// The panel's <see cref="BitmapDisplayPanel.LineTool"/> is read-only, so XAML cannot bind this to a view model.
+    /// Bind it in code:
+    /// <code>panel.LineTool.Bind(LineTool.LineProperty, new Binding("Line") { Source = viewModel });</code>
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">A coordinate is not a finite number.</exception>
     /// <exception cref="InvalidOperationException">Used from a thread other than the UI thread.</exception>

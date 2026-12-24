@@ -98,6 +98,11 @@ public sealed class RegionTool : SelectionTool
     /// The source of a two-way binding receives the clipped region only if that differs from the region the tool
     /// already had. Otherwise the source keeps the value it supplied.
     /// </para>
+    /// <para>
+    /// The panel's <see cref="BitmapDisplayPanel.RegionTool"/> is read-only, so XAML cannot bind this to a view model.
+    /// Bind it in code:
+    /// <code>panel.RegionTool.Bind(RegionTool.RegionProperty, new Binding("Region") { Source = viewModel });</code>
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Used from a thread other than the UI thread.</exception>
     public Rectangle? Region

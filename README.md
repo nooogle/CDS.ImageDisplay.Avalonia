@@ -206,7 +206,8 @@ public partial class CropWindow : Window
 
 - In every mode the wheel, two-finger scrolling and pinching zoom, and holding Space while dragging pans. Escape
   cancels a drag with a selection tool.
-- The arrow keys move the region by 1 pixel, or by 10 with Ctrl or ⌘. With Shift they resize it.
+- While the panel has the keyboard focus, which it takes when the user draws or clicks the region, the arrow keys
+  move the region by 1 pixel, or by 10 with Ctrl or ⌘. With Shift they resize it.
 - Read or set the selection with `RegionTool.Region`, `LineTool.Line` and `PointsTool.Points`, on the UI thread
   only. They change when a drag ends. Until then, `RegionDragging`, `LineDragging` and `PointsDragging` report
   what is being drawn. Neither these nor the `Changed` events are raised when your code sets a selection.
@@ -219,6 +220,17 @@ public partial class CropWindow : Window
 
 ```csharp
 ModeList.DropDownClosed += (_, _) => ImagePanel.Focus();
+```
+
+The tools are read-only properties of the panel, so XAML cannot bind a selection to your view model. Bind it in code,
+here to a `Rectangle?` property called `Region`. `LineTool.LineProperty` and `PointsTool.PointsProperty` work the same
+way:
+
+```csharp
+using Avalonia.Data;
+using CDS.ImageDisplay.Selection;
+
+ImagePanel.RegionTool.Bind(RegionTool.RegionProperty, new Binding("Region") { Source = viewModel });
 ```
 
 ### Passing positions to OpenCV
@@ -238,60 +250,78 @@ OpenCV calls that (0, 0). These methods convert them:
 Point2f[] forOpenCv = ImagePanel.PointsTool.Points.ToPixelCentrePoint2fArray();
 ```
 
+For one position, such as a line's end, use `ToPixelCentrePoint2f()`.
+
 ### Handling the mouse yourself
 
 In `Custom` mode the left button is yours. The panel gives the pointer's position on the image, and `PaintOver` can
-draw the result. This draws a line while the button is held:
+draw the result. This draws a line while the button is held, in a window with an `ImagePanel` like the one above:
 
 ```csharp
-System.Drawing.PointF? start = null;
-System.Drawing.PointF end = default;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using CDS.ImageDisplay.Display;
+using CDS.ImageDisplay.Selection;
 
-ImagePanel.MouseMode = ImageMouseMode.Custom;
+namespace MyApp;
 
-ImagePanel.ImagePointerPressed += (_, e) =>
+public partial class DrawWindow : Window
 {
-    if (ImagePanel.MouseMode == ImageMouseMode.Custom && !e.IsPanning && e.Button == MouseButton.Left)
+    public DrawWindow()
     {
-        start = end = e.ImagePosition;
-    }
-};
+        InitializeComponent();
 
-ImagePanel.ImagePointerMoved += (_, e) =>
-{
-    if (!e.IsPanning && start is not null)
-    {
-        end = e.ImagePosition;
-        ImagePanel.InvalidateVisual();
-    }
-};
+        System.Drawing.PointF? start = null;
+        System.Drawing.PointF end = default;
 
-ImagePanel.ImagePointerReleased += (_, e) =>
-{
-    if (!e.IsPanning && e.Button == MouseButton.Left && start is not null)
-    {
-        // Use the line from start to e.ImagePosition here.
-        start = null;
-        ImagePanel.InvalidateVisual();
-    }
-};
+        ImagePanel.MouseMode = ImageMouseMode.Custom;
 
-ImagePanel.PointerCaptureLost += (_, _) =>
-{
-    start = null;
-    ImagePanel.InvalidateVisual();
-};
+        ImagePanel.ImagePointerPressed += (_, e) =>
+        {
+            if (ImagePanel.MouseMode == ImageMouseMode.Custom && !e.IsPanning && e.Button == MouseButton.Left)
+            {
+                start = end = e.ImagePosition;
+            }
+        };
 
-ImagePanel.PaintOver += (_, e) =>
-{
-    if (start is { } from)
-    {
-        e.Context.DrawLine(
-            new Pen(Brushes.Yellow, 2),
-            ImagePanel.MapImageToDisplay(from, DisplayPixelAlign.TopLeft),
-            ImagePanel.MapImageToDisplay(end, DisplayPixelAlign.TopLeft));
+        ImagePanel.ImagePointerMoved += (_, e) =>
+        {
+            if (!e.IsPanning && start is not null)
+            {
+                end = e.ImagePosition;
+                ImagePanel.InvalidateVisual();
+            }
+        };
+
+        ImagePanel.ImagePointerReleased += (_, e) =>
+        {
+            if (!e.IsPanning && e.Button == MouseButton.Left && start is not null)
+            {
+                // Use the line from start to e.ImagePosition here.
+                start = null;
+                ImagePanel.InvalidateVisual();
+            }
+        };
+
+        ImagePanel.PointerCaptureLost += (_, _) =>
+        {
+            start = null;
+            ImagePanel.InvalidateVisual();
+        };
+
+        ImagePanel.PaintOver += (_, e) =>
+        {
+            if (start is { } from)
+            {
+                e.Context.DrawLine(
+                    new Pen(Brushes.Yellow, 2),
+                    ImagePanel.MapImageToDisplay(from, DisplayPixelAlign.TopLeft),
+                    ImagePanel.MapImageToDisplay(end, DisplayPixelAlign.TopLeft));
+            }
+        };
     }
-};
+}
 ```
 
 - Ignore events with `IsPanning` set: the user is holding Space, and that drag is for the view.

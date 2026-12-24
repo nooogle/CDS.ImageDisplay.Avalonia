@@ -54,5 +54,9 @@ public sealed class PointsEventArgs : EventArgs
     /// The index of the point that was added, moved or removed. One that was removed, or whose adding was
     /// interrupted, had this index but is no longer in <see cref="Points"/>.
     /// </summary>
+    /// <remarks>
+    /// It may not be valid in <see cref="Points"/> if a binding or a handler of the property's change altered the
+    /// list before this event.
+    /// </remarks>
     public int Index { get; }
 }

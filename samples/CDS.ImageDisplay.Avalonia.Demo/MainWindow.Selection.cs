@@ -12,8 +12,9 @@ namespace CDS.ImageDisplay.Demo;
 /// </content>
 public partial class MainWindow
 {
-    // What the drag in progress would select, for the status line, or null if there is none. Until the drag ends,
-    // the tool's own property keeps the old selection.
+    // What the tools last reported during a drag, for the status line, or null to show the tool's own property, which
+    // keeps the old selection until the drag ends. After Escape this holds that old selection, until the next drag or
+    // change.
     private string? _draggedSelection;
 
     // The custom mode's circle, in image coordinates: its centre and a place on its edge. Null unless one is being

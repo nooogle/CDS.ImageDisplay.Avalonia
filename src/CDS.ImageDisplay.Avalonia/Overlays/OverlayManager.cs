@@ -6,9 +6,10 @@ using RectangleF = System.Drawing.RectangleF;
 namespace CDS.ImageDisplay.Overlays;
 
 /// <summary>
-/// The shapes painted over the image of a <see cref="Display.BitmapDisplayPanel"/>, which owns this as its
-/// <see cref="Display.BitmapDisplayPanel.Overlays"/>. Shapes are drawn in the order they are added, and kept
-/// until cleared, even if the image changes. While there is no image, they are not drawn.
+/// The shapes and text painted over the image of a <see cref="Display.BitmapDisplayPanel"/>, which owns this as
+/// its <see cref="Display.BitmapDisplayPanel.Overlays"/>. Shapes are drawn in the order they are added, and kept
+/// until cleared, even if the image changes. While there is no image, they are not drawn. The
+/// <see cref="TextPanel"/> is drawn after them, with or without an image.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -51,13 +52,17 @@ public sealed class OverlayManager
 
 
     /// <summary>
-    /// Creates a manager with no shapes.
+    /// Creates a manager with no shapes or text.
     /// </summary>
     /// <param name="requestRepaint">
     /// Asks for a repaint after a change. It is called on whichever thread made the change, which may be the
     /// UI thread in the middle of painting.
     /// </param>
-    internal OverlayManager(Action requestRepaint) => _requestRepaint = requestRepaint;
+    internal OverlayManager(Action requestRepaint)
+    {
+        _requestRepaint = requestRepaint;
+        TextPanel = new OverlayTextPanel(this);
+    }
 
 
     /// <summary>
@@ -76,7 +81,14 @@ public sealed class OverlayManager
     }
 
 
-    /// <summary>Guards the shape list and the update state.</summary>
+    /// <summary>
+    /// The caption box in the panel's top-left corner. Changes to its lines and style are part of a
+    /// <see cref="BeginUpdate"/> batch.
+    /// </summary>
+    public OverlayTextPanel TextPanel { get; }
+
+
+    /// <summary>Guards the shape list, the text panel and the update state.</summary>
     internal object Gate { get; } = new();
 
 
@@ -93,6 +105,7 @@ public sealed class OverlayManager
             if (_updateDepth++ == 0)
             {
                 _frozenShapes = [.. _shapes];
+                TextPanel.Freeze();
             }
         }
 
@@ -327,26 +340,29 @@ public sealed class OverlayManager
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrEmpty(fontName);
-
-        // Written so that NaN is refused too.
-        if (fontSize is not (>= MinFontSize and <= MaxFontSize))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(fontSize), fontSize, $"The font size must be between {MinFontSize} and {MaxFontSize}.");
-        }
+        CheckFontSize(fontSize, nameof(fontSize));
 
         AddShape(new TextShape(text, location, color ?? Color.Red, fontSize, fontName, fontStyle));
     }
 
 
     /// <summary>
-    /// Removes everything drawn on top of the image.
+    /// Removes the shapes and the lines of the <see cref="TextPanel"/>, which keeps its style.
     /// </summary>
-    public void Clear() => ClearShapes();
+    public void Clear()
+    {
+        lock (Gate)
+        {
+            _shapes.Clear();
+            TextPanel.ClearWithoutNotifying();
+        }
+
+        NotifyChanged();
+    }
 
 
     /// <summary>
-    /// Removes the shapes.
+    /// Removes the shapes, but not the lines of the <see cref="TextPanel"/>.
     /// </summary>
     public void ClearShapes()
     {
@@ -371,15 +387,64 @@ public sealed class OverlayManager
 
 
     /// <summary>
-    /// Draws every shape, in the order added, unless <see cref="Enabled"/> is false. Call on the UI thread only.
+    /// Throws, on the caller's thread, for a font size that the renderer cannot draw.
+    /// </summary>
+    internal static void CheckFontSize(double fontSize, string parameterName)
+    {
+        // Written so that NaN is refused too.
+        if (fontSize is not (>= MinFontSize and <= MaxFontSize))
+        {
+            throw new ArgumentOutOfRangeException(
+                parameterName, fontSize, $"The font size must be between {MinFontSize} and {MaxFontSize}.");
+        }
+    }
+
+
+    /// <summary>
+    /// Draws the shapes and then the text panel, unless <see cref="Enabled"/> is false. Call on the UI thread only.
+    /// </summary>
+    /// <param name="context">What to draw on.</param>
+    /// <param name="mapping">Where the image is, or null to leave out the shapes because there is no image.</param>
+    /// <param name="panelWidth">The width of the panel, in device-independent units.</param>
+    internal void Draw(DrawingContext context, OverlayMapping? mapping, double panelWidth)
+    {
+        if (!_enabled) { return; }
+
+        // Read together, so that an update that closes while drawing cannot mix old shapes with new text.
+        OverlayShape[] shapes;
+        TextPanelContent text;
+        lock (Gate)
+        {
+            shapes = GetShapes();
+            text = TextPanel.GetContent();
+        }
+
+        if (mapping is { } imageMapping) { DrawAll(shapes, context, imageMapping); }
+        TextPanel.Draw(context, panelWidth, text);
+    }
+
+
+    /// <summary>
+    /// Draws every shape, in the order added, but not the text panel, unless <see cref="Enabled"/> is false. Call on the
+    /// UI thread only.
     /// </summary>
     internal void DrawShapes(DrawingContext context, OverlayMapping mapping)
     {
         if (!_enabled) { return; }
 
         OverlayShape[] shapes;
-        lock (Gate) { shapes = _frozenShapes ?? [.. _shapes]; }
+        lock (Gate) { shapes = GetShapes(); }
 
+        DrawAll(shapes, context, mapping);
+    }
+
+
+    // Call while holding Gate.
+    private OverlayShape[] GetShapes() => _frozenShapes ?? [.. _shapes];
+
+
+    private static void DrawAll(OverlayShape[] shapes, DrawingContext context, OverlayMapping mapping)
+    {
         foreach (OverlayShape shape in shapes)
         {
             shape.Draw(context, mapping);
@@ -394,6 +459,7 @@ public sealed class OverlayManager
             if (--_updateDepth > 0) { return; }
 
             _frozenShapes = null;
+            TextPanel.Unfreeze();
         }
 
         _requestRepaint();

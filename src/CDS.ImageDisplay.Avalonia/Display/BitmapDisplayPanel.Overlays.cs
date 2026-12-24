@@ -16,24 +16,24 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
-    /// The shapes drawn over the image. This property and everything on it can be used from any thread.
+    /// The shapes and text drawn over the image. This property and everything on it can be used from any thread.
     /// </summary>
     public OverlayManager Overlays { get; }
 
 
     private void DrawOverlays(DrawingContext context, Rect bounds)
     {
-        // Without an image nothing can be mapped, so every shape would be drawn in the corner.
-        if (!_view.AnythingToDisplay) { return; }
-
-        // From the mapping methods, so that shapes land exactly where those say.
-        var mapping = new OverlayMapping(
-            MapImageToDisplay(PointF.Empty, DisplayPixelAlign.TopLeft), MapImageToDisplay(1f), _renderScaling);
+        // From the mapping methods, so that shapes land exactly where those say. Without an image nothing can be
+        // mapped, so every shape would be drawn in the corner.
+        OverlayMapping? mapping = _view.AnythingToDisplay
+            ? new OverlayMapping(
+                MapImageToDisplay(PointF.Empty, DisplayPixelAlign.TopLeft), MapImageToDisplay(1f), _renderScaling)
+            : null;
 
         // Clipped here too, because an app can turn ClipToBounds off.
         using (context.PushClip(bounds))
         {
-            Overlays.DrawShapes(context, mapping);
+            Overlays.Draw(context, mapping, bounds.Width);
         }
     }
 

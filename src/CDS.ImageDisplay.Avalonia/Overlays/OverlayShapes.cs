@@ -313,16 +313,18 @@ internal sealed record TextShape(
         Point location = mapping.Map(Location);
         if (string.IsNullOrWhiteSpace(Text) || !mapping.IsFinite(location) || !mapping.AreFinite(FontSize)) { return; }
 
-        _formattedText ??= CreateFormattedText();
+        _formattedText ??= CreateFormattedText(Text, Color, FontSize, FontName, FontStyle);
         context.DrawText(_formattedText, location);
     }
 
 
-    private FormattedText CreateFormattedText()
+    /// <summary>Lays out text. Call on the UI thread only. A default font replaces one that is not installed.</summary>
+    internal static FormattedText CreateFormattedText(
+        string text, Color color, double fontSize, string fontName, FontStyle fontStyle)
     {
-        MediaFontStyle style = FontStyle.HasFlag(FontStyle.Italic) ? MediaFontStyle.Italic : MediaFontStyle.Normal;
-        FontWeight weight = FontStyle.HasFlag(FontStyle.Bold) ? FontWeight.Bold : FontWeight.Normal;
-        var typeface = new Typeface(FontName, style, weight);
+        MediaFontStyle style = fontStyle.HasFlag(FontStyle.Italic) ? MediaFontStyle.Italic : MediaFontStyle.Normal;
+        FontWeight weight = fontStyle.HasFlag(FontStyle.Bold) ? FontWeight.Bold : FontWeight.Normal;
+        var typeface = new Typeface(fontName, style, weight);
 
         // Avalonia replaces an ordinary unknown name itself, but throws for a font resource it cannot find.
         if (!FontManager.Current.TryGetGlyphTypeface(typeface, out _))
@@ -330,14 +332,14 @@ internal sealed record TextShape(
             typeface = new Typeface(FontFamily.Default, style, weight);
         }
 
-        var text = new FormattedText(
-            Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, FontSize, OverlayPens.CreateBrush(Color));
+        var formatted = new FormattedText(
+            text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, fontSize, OverlayPens.CreateBrush(color));
 
         var decorations = new TextDecorationCollection();
-        if (FontStyle.HasFlag(FontStyle.Underline)) { decorations.AddRange(TextDecorations.Underline); }
-        if (FontStyle.HasFlag(FontStyle.Strikeout)) { decorations.AddRange(TextDecorations.Strikethrough); }
-        if (decorations.Count > 0) { text.SetTextDecorations(decorations); }
+        if (fontStyle.HasFlag(FontStyle.Underline)) { decorations.AddRange(TextDecorations.Underline); }
+        if (fontStyle.HasFlag(FontStyle.Strikeout)) { decorations.AddRange(TextDecorations.Strikethrough); }
+        if (decorations.Count > 0) { formatted.SetTextDecorations(decorations); }
 
-        return text;
+        return formatted;
     }
 }

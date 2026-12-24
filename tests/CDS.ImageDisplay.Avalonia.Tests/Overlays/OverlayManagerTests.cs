@@ -112,11 +112,15 @@ public sealed class OverlayManagerTests
     {
         OverlayManager overlays = host.Panel.Overlays;
         overlays.AddRectangle(s_fullImage, fillColor: Color.Red);
+        overlays.TextPanel.BackgroundColor = s_blue;
+        overlays.TextPanel.AddText("a");
         ShouldShow(host, s_red);
+        host.FramePixel(12, 25).Should().Be(s_blue);
 
         if (shapesOnly) { overlays.ClearShapes(); } else { overlays.Clear(); }
 
         ShouldShow(host, s_black);
+        host.FramePixel(12, 25).Should().Be(shapesOnly ? s_blue : s_black, "the text panel is not a shape");
     });
 
 

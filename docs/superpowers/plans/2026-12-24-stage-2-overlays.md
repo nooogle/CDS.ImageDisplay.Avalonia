@@ -20,9 +20,10 @@ These are now in the spec.
 2. The text panel is styled through simple properties. The style classes stay internal.
 3. Font sizes are in Avalonia units, not points.
 
-## For Jon to approve with this plan
+## Approved by Jon with this plan on 2026-12-24
 
-The spec is silent or loose on these. Each is what the plan does unless you say otherwise.
+Jon approved this plan, including the six points below, and chose subagent-driven development to carry it out.
+The spec was silent or loose on these points, and now includes them.
 
 1. **Thin lines are moved by up to half a screen pixel to stay sharp.** On an unscaled screen, a one-unit line at a whole coordinate otherwise covers two pixels at half strength (tested). This applies to rectangles, crosshairs, and horizontal or vertical lines.
 2. **The text panel's default sizes are 13 and 21 units**, about the size of WinForms' 10 and 16 points. Ten units would be hard to read. `AddText` keeps its default of 12, now in units.

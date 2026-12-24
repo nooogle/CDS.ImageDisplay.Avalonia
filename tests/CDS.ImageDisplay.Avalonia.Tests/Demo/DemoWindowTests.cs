@@ -298,6 +298,52 @@ public sealed class DemoWindowTests
 
 
     [TestMethod]
+    [DataRow(MatType.CV_64F, 1e9, 1e9 + 1, 1e9 + 4, "range 1000000000 to 1000000004", DisplayName = "64F")]
+    [DataRow(MatType.CV_32S, 2000000000.0, 2000000001.0, 2000000004.0, "range 2000000000 to 2000000004", DisplayName = "32S")]
+    [DataRow(MatType.CV_64F, 1e15, 1e15 + 1, 1e15 + 4, "range 1000000000000000 to 1000000000000004", DisplayName = "64F, larger")]
+    [DataRow(MatType.CV_64F, 0.0, 0.25e300, 1e300, "range 0 to 1E+300", DisplayName = "64F, wide")]
+    public Task OpenFile_ExtremeRange_IsStretched(int depth, double min, double quarter, double max, string range) =>
+        OnWindow(async window =>
+        {
+            await OpenTiffAsync(window, Tiff(MatType.MakeType(depth, 1), min, quarter, max));
+
+            ShouldShowGrey(window, 0, 64, 255);
+            window.OriginalTitle.Text.Should().Contain(range);
+        });
+
+
+    [TestMethod]
+    [DataRow(-1.7e308, 1.7e308, DisplayName = "Too wide")]
+    [DataRow(0.0, 1e-310, DisplayName = "Too narrow")]
+    public Task OpenFile_RangeThatOverflows_ShowsTheErrorAndKeepsTheImage(double min, double max) => OnWindow(async window =>
+    {
+        byte[] file = Tiff(MatType.CV_64FC1, min, max);
+
+        await window.OpenFileAsync("extreme.tif", () => Task.FromResult<Stream>(new MemoryStream(file)));
+
+        window.ErrorBar.IsVisible.Should().BeTrue();
+        window.ErrorText.Text.Should().Contain("extreme.tif").And.Contain("cannot be stretched to 8 bits");
+        window.LeftPanel.ImageSize.Should().Be(s_testImageSize);
+    });
+
+
+    [TestMethod]
+    public Task StatusLine_OverTheRightPanel_SaysWhenItsInputWasStretched() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_16UC1, 0, 1000, 4095));
+        StatusOver(window, window.RightPanel).Should().Contain("Grey ").And.Contain("(from an image stretched to 8 bits)");
+
+        await OpenTiffAsync(window, Tiff(MatType.CV_8UC1, 10, 77, 200));
+        StatusOver(window, window.RightPanel).Should().Contain("Grey ").And.NotContain("stretched");
+    });
+
+
+    [TestMethod]
+    public void ImageFileType_ExcludesAvif_WhichNotEveryPlatformReads() =>
+        MainWindow.ImageFileType.Patterns.Should().NotContain("*.avif");
+
+
+    [TestMethod]
     public void ImageFileType_IncludesTiff()
     {
         MainWindow.ImageFileType.Patterns.Should().Contain(["*.tif", "*.tiff"]);
@@ -361,6 +407,114 @@ public sealed class DemoWindowTests
 
         window.LeftPanel.ImageSize.Should().Be(s_liveSize);
         window.FilterChoice.SelectedValue = ImageFilter.CannyEdges;
+        LevelsInRow(window.RightPanel).Should().Be(2);
+    });
+
+
+    [TestMethod]
+    public Task Live_BeforeTheFirstFrameIsShown_StillDescribesTheFile() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_16UC1, 0, 1000, 4095));
+        string title = window.OriginalTitle.Text!;
+        string hint = window.PaletteHint.Text!;
+
+        window.LiveSwitch.IsChecked = true; // No frame can be shown until this thread is free.
+
+        window.OriginalTitle.Text.Should().Be(title);
+        window.PaletteHint.Text.Should().Be(hint);
+        StatusOverLeftPanel(window).Should().Contain("(stretched to 8 bits)");
+
+        RunUntil(() => window.OriginalTitle.Text == "Live (8-bit colour)");
+        window.LeftPanel.ImageSize.Should().Be(s_liveSize);
+        window.PaletteHint.Text.Should().Contain("only the right panel");
+        StatusOverLeftPanel(window).Should().StartWith("Original").And.NotContain("stretched");
+    });
+
+
+    [TestMethod]
+    public Task Live_ThatFailsBeforeItsFirstFrame_LeavesTheFileInPlace() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_16UC1, 0, 1000, 4095));
+        string title = window.OriginalTitle.Text!;
+        window.CreateLiveBackground = () => throw new InvalidOperationException("no camera");
+
+        window.LiveSwitch.IsChecked = true;
+        window.FilterChoice.SelectedValue = ImageFilter.Grey;
+        RunUntil(() => window.LiveSwitch.IsChecked == false);
+
+        window.ErrorText.Text.Should().Contain("no camera");
+        window.LiveFeed.Should().BeNull();
+        window.OriginalTitle.Text.Should().Be(title);
+        StatusOverLeftPanel(window).Should().Contain("Grey 62 (stretched to 8 bits)");
+        window.RightPanel.TryGetPixel(1, 1, out PixelValue filtered).Should().BeTrue();
+        filtered.Red.Should().Be(62, "the filter chosen meanwhile applies to the file");
+    });
+
+
+    [TestMethod]
+    public Task Live_SwitchedOffStraightAfterAFilterChange_ShowsTheNewFilter() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        RunUntil(() => window.RightPanel.ImageSize == s_liveSize && LevelsInRow(window.RightPanel) > 2);
+
+        window.FilterChoice.SelectedValue = ImageFilter.CannyEdges;
+        window.LiveSwitch.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+
+        LevelsInRow(window.RightPanel).Should().Be(2);
+    });
+
+
+    [TestMethod]
+    public Task Live_SwitchedOff_KeepsTheBrightnessOfTheFilteredFrame() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        RunUntil(() => window.RightPanel.ImageSize == s_liveSize);
+        using var filtered = new Mat();
+        ImageFilters.Apply(window.LiveFeed!.Stop(), ImageFilter.DistanceFromEdges, filtered, steadyScale: true);
+
+        window.LiveSwitch.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+
+        SampleRow(window.RightPanel).Select(value => value.Red).Should()
+            .Equal(Enumerable.Range(0, filtered.Width).Select(x => filtered.At<byte>(filtered.Height / 2, x)));
+    });
+
+
+    [TestMethod]
+    public Task ShowStill_ThatFails_LeavesLiveModeRunning() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        LiveFeed feed = window.LiveFeed!;
+        RunUntil(() => window.LeftPanel.ImageSize == s_liveSize);
+        string title = window.OriginalTitle.Text!;
+        using var file = new ImageFile(new Mat(2, 3, MatType.CV_8UC2, Scalar.All(0)), "two channels", IsStretched: true);
+
+        Action act = () => window.ShowStill("bad.tif", file); // The filters do not take two channels.
+
+        act.Should().Throw<Exception>();
+        window.LiveFeed.Should().BeSameAs(feed);
+        feed.IsRunning.Should().BeTrue();
+        window.LiveSwitch.IsChecked.Should().BeTrue();
+        window.OriginalTitle.Text.Should().Be(title);
+        window.LeftPanel.ImageSize.Should().Be(s_liveSize);
+        StatusOverLeftPanel(window).Should().NotContain("stretched");
+    });
+
+
+    [TestMethod]
+    public Task ShowStill_ThatFails_KeepsTheImageAndItsFilter() => OnWindow(window =>
+    {
+        string title = window.OriginalTitle.Text!;
+        using var file = new ImageFile(new Mat(2, 3, MatType.CV_8UC2, Scalar.All(0)), "two channels", IsStretched: true);
+
+        Action act = () => window.ShowStill("bad.tif", file);
+
+        act.Should().Throw<Exception>();
+        window.OriginalTitle.Text.Should().Be(title);
+        StatusOverLeftPanel(window).Should().NotContain("stretched");
+        window.FilterChoice.SelectedValue = ImageFilter.CannyEdges;
+        window.RightPanel.ImageSize.Should().Be(s_testImageSize);
         LevelsInRow(window.RightPanel).Should().Be(2);
     });
 
@@ -484,9 +638,12 @@ public sealed class DemoWindowTests
     /// <summary>
     /// Reads the status line with the pointer in the middle of the left panel's image.
     /// </summary>
-    private static string StatusOverLeftPanel(MainWindow window)
+    private static string StatusOverLeftPanel(MainWindow window) => StatusOver(window, window.LeftPanel);
+
+
+    private static string StatusOver(MainWindow window, BitmapDisplayPanel panel)
     {
-        window.MouseMove(CentreOf(window.LeftPanel, window));
+        window.MouseMove(CentreOf(panel, window));
         return window.StatusText.Text!;
     }
 

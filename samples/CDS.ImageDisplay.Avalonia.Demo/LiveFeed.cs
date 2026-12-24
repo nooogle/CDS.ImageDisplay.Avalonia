@@ -10,6 +10,7 @@ internal sealed class LiveFeed : IDisposable
 {
     private static readonly TimeSpan s_frameInterval = TimeSpan.FromSeconds(1.0 / 30);
 
+    private readonly Func<Mat> _createBackground;
     private readonly Action<Mat, Mat> _show;
     private readonly Action<Exception> _failed;
     private readonly CancellationTokenSource _stop = new();
@@ -25,14 +26,16 @@ internal sealed class LiveFeed : IDisposable
     /// Starts making frames.
     /// </summary>
     /// <param name="filter">The first value of <see cref="Filter"/>.</param>
+    /// <param name="createBackground">Called once, on the worker thread, for the picture behind the moving shapes.</param>
     /// <param name="show">
     /// Called on the worker thread with each frame and its filtered copy, which are reused afterwards. It
     /// must not wait for the thread that disposes this.
     /// </param>
     /// <param name="failed">Called on the worker thread if an error has ended the feed.</param>
-    public LiveFeed(ImageFilter filter, Action<Mat, Mat> show, Action<Exception> failed)
+    public LiveFeed(ImageFilter filter, Func<Mat> createBackground, Action<Mat, Mat> show, Action<Exception> failed)
     {
         _filter = filter;
+        _createBackground = createBackground;
         _show = show;
         _failed = failed;
         _thread = new Thread(Run) { Name = "Live feed", IsBackground = true };
@@ -91,7 +94,7 @@ internal sealed class LiveFeed : IDisposable
 
     private void MakeFrames(CancellationToken stop)
     {
-        using Mat background = DemoImages.CreateLiveBackground();
+        using Mat background = _createBackground();
         using var filtered = new Mat();
         var clock = Stopwatch.StartNew();
 

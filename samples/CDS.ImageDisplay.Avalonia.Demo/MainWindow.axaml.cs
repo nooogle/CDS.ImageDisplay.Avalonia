@@ -23,8 +23,8 @@ public partial class MainWindow : Window
     private BitmapDisplayPanel? _pointerPanel;
     private Point _pointerPosition;
 
-    // The image on the left, to filter again when the filter changes. Null while live,
-    // or if live mode failed before its first frame.
+    // The still image on the left, to filter again when the filter changes. Null while live frames
+    // are shown instead, but not while live mode has yet to show its first.
     private Mat? _source;
 
     // Whether the left panel's values were stretched to 8 bits, so are not those of the file.
@@ -56,14 +56,14 @@ public partial class MainWindow : Window
 
 
     /// <summary>
-    /// The files that the Open button offers: everything that OpenCV reads. Avalonia's own list of image
-    /// types has no TIFF.
+    /// The files that the Open button offers: those that OpenCV reads on every platform, so not AVIF,
+    /// which its Windows and Linux builds lack. Avalonia's own list of image types has no TIFF.
     /// </summary>
     internal static FilePickerFileType ImageFileType { get; } = new("Images")
     {
         Patterns =
         [
-            "*.tif", "*.tiff", "*.png", "*.jpg", "*.jpeg", "*.jpe", "*.bmp", "*.dib", "*.gif", "*.webp", "*.avif",
+            "*.tif", "*.tiff", "*.png", "*.jpg", "*.jpeg", "*.jpe", "*.bmp", "*.dib", "*.gif", "*.webp",
             "*.jp2", "*.hdr", "*.pic", "*.pbm", "*.pgm", "*.ppm", "*.pxm", "*.pnm", "*.pfm", "*.sr", "*.ras",
         ],
         AppleUniformTypeIdentifiers = ["public.tiff", "public.image"],
@@ -73,6 +73,10 @@ public partial class MainWindow : Window
 
     /// <summary>The running live feed, or <see langword="null"/> while live mode is off.</summary>
     internal LiveFeed? LiveFeed { get; private set; }
+
+
+    /// <summary>Makes the background for live mode. Tests replace it to make live mode fail.</summary>
+    internal Func<Mat> CreateLiveBackground { get; set; } = DemoImages.CreateLiveBackground;
 
 
     /// <summary>
@@ -98,7 +102,6 @@ public partial class MainWindow : Window
 
             if (!_isClosed)
             {
-                StopLive();
                 ShowStill(name, file);
             }
         }
@@ -118,7 +121,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _isClosed = true;
-        StopLive();
+        DiscardLive();
         _source?.Dispose();
         _source = null;
         base.OnClosed(e);
@@ -154,11 +157,7 @@ public partial class MainWindow : Window
     }
 
 
-    private void OnTestImageClick(object? sender, RoutedEventArgs e)
-    {
-        StopLive();
-        ShowTestImage();
-    }
+    private void OnTestImageClick(object? sender, RoutedEventArgs e) => ShowTestImage();
 
 
     private void OnLiveSwitchChanged(object? sender, RoutedEventArgs e)
@@ -169,11 +168,12 @@ public partial class MainWindow : Window
         }
         else if (LiveFeed is { } feed)
         {
-            // The last frame stays on display, and the filter can still be changed.
             LiveFeed = null;
-            SetSource(feed.Stop(), isStretched: false);
-            feed.Dispose();
-            OriginalTitle.Text = "Last live frame (8-bit colour)";
+
+            using (feed)
+            {
+                ShowLastLiveFrame(feed.Stop());
+            }
         }
     }
 
@@ -184,11 +184,11 @@ public partial class MainWindow : Window
         if (LiveFeed is { } feed)
         {
             feed.Filter = Filter;
-            UpdatePaletteHint(isColour: true);
+            UpdatePaletteHint();
         }
         else if (_source is not null)
         {
-            ShowFiltered(_source);
+            ShowFiltered(_source, steadyScale: false);
         }
     }
 
@@ -196,29 +196,91 @@ public partial class MainWindow : Window
     private void StartLive()
     {
         ClearError();
-        _source?.Dispose();
-        _source = null;
-        _isStretched = false;
-        OriginalTitle.Text = "Live (8-bit colour)";
-        UpdatePaletteHint(isColour: true);
-        LiveFeed = new LiveFeed(Filter, ShowLiveFrame, OnLiveFeedFailed);
+
+        // What the window says about the image on the left stays until the first frame replaces it.
+        LiveFeed? feed = null;
+        feed = new LiveFeed(Filter, CreateLiveBackground, ShowLiveFrame, OnLiveFeedFailed);
+        LiveFeed = feed;
+
+        // Runs on the live feed's thread.
+        void ShowLiveFrame(Mat frame, Mat filtered)
+        {
+            LeftPanel.SetImage(frame);
+            RightPanel.SetImage(filtered);
+
+            // Posted after the images and at the same priority as the panels use, so it runs after they
+            // are in place.
+            Dispatcher.UIThread.Post(() => OnLiveFrameShown(feed), DispatcherPriority.Background);
+        }
     }
 
 
+    private void OnLiveFrameShown(LiveFeed? feed)
+    {
+        // The feed may have ended while this was waiting.
+        if (LiveFeed == feed && _source is not null)
+        {
+            _source.Dispose();
+            _source = null;
+            _isStretched = false;
+            OriginalTitle.Text = "Live (8-bit colour)";
+            UpdatePaletteHint();
+        }
+
+        // The pixel under a pointer that is still may have changed.
+        UpdateStatus();
+    }
+
+
+    /// <summary>
+    /// Ends live mode, leaving its last frame on display.
+    /// </summary>
     private void StopLive() => LiveSwitch.IsChecked = false;
 
 
     /// <summary>
-    /// Shows a frame. Runs on the live feed's thread.
+    /// Ends live mode without showing its last frame, for when something else is about to be shown.
     /// </summary>
-    private void ShowLiveFrame(Mat frame, Mat filtered)
+    private void DiscardLive()
     {
-        LeftPanel.SetImage(frame);
-        RightPanel.SetImage(filtered);
+        LiveFeed? feed = LiveFeed;
+        LiveFeed = null; // First, so that the switch has nothing left to stop.
+        LiveSwitch.IsChecked = false;
+        feed?.Dispose();
+    }
 
-        // The pixel under a pointer that is still may have changed. Posted after the images and at
-        // the same priority as the panels use, so it runs after they are in place.
-        Dispatcher.UIThread.Post(UpdateStatus, DispatcherPriority.Background);
+
+    /// <summary>
+    /// Shows the frame that a feed ended with, so that the filter can still be changed.
+    /// </summary>
+    /// <param name="frame">The frame. If it is empty, the feed failed at once and the image from before it stays.</param>
+    private void ShowLastLiveFrame(Mat frame)
+    {
+        bool hasFrame = !frame.Empty();
+
+        if (hasFrame)
+        {
+            SetSource(frame, isStretched: false);
+            LeftPanel.SetImage(frame);
+            OriginalTitle.Text = "Last live frame (8-bit colour)";
+        }
+
+        if (_source is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // The filter may have changed since the feed last used it. The scale is the feed's, so that
+            // stopping does not change the brightness.
+            ShowFiltered(_source, steadyScale: hasFrame);
+        }
+        catch (Exception ex)
+        {
+            // Filtering may be what ended the feed.
+            ShowError($"Could not filter the image: {ex.Message}");
+        }
     }
 
 
@@ -236,13 +298,22 @@ public partial class MainWindow : Window
     }
 
 
-    private void ShowStill(string name, ImageFile file)
+    /// <summary>
+    /// Shows an image that is not live, ending live mode. If that fails, everything stays as it was.
+    /// </summary>
+    internal void ShowStill(string name, ImageFile file)
     {
+        // First, because it can fail, and then nothing else may change.
+        using var filtered = new Mat();
+        ImageFilters.Apply(file.Image, Filter, filtered, steadyScale: false);
+
+        DiscardLive();
         ClearError();
         SetSource(file.Image, file.IsStretched);
         LeftPanel.SetImage(file.Image);
-        ShowFiltered(file.Image);
+        RightPanel.SetImage(filtered);
         OriginalTitle.Text = $"{name}, {file.Image.Width} × {file.Image.Height} ({file.Description})";
+        UpdatePaletteHint();
         UpdateStatus();
     }
 
@@ -252,8 +323,9 @@ public partial class MainWindow : Window
     /// </summary>
     private void SetSource(Mat image, bool isStretched)
     {
+        Mat source = image.Clone();
         _source?.Dispose();
-        _source = image.Empty() ? null : image.Clone();
+        _source = source;
         _isStretched = isStretched;
     }
 
@@ -261,18 +333,20 @@ public partial class MainWindow : Window
     /// <summary>
     /// Shows a filtered copy of the image on the left. An image of the same size keeps the view.
     /// </summary>
-    private void ShowFiltered(Mat image)
+    private void ShowFiltered(Mat image, bool steadyScale)
     {
         using var filtered = new Mat();
-        ImageFilters.Apply(image, Filter, filtered, steadyScale: false);
+        ImageFilters.Apply(image, Filter, filtered, steadyScale);
         RightPanel.SetImage(filtered);
-        UpdatePaletteHint(isColour: image.Channels() > 1);
+        UpdatePaletteHint();
         UpdateStatus();
     }
 
 
-    private void UpdatePaletteHint(bool isColour)
+    private void UpdatePaletteHint()
     {
+        bool isColour = _source is null || _source.Channels() > 1; // Live frames are in colour.
+
         PaletteHint.Text = isColour
             ? "Palettes apply to 8-bit grey images, so only the right panel changes."
             : "Palettes apply to 8-bit grey images, so both panels change.";
@@ -328,12 +402,13 @@ public partial class MainWindow : Window
             ? $"X {x}, Y {y}     {Describe(value)}"
             : "Outside the image";
 
-        string label = panel == LeftPanel ? "Original" : ((Choice)FilterChoice.SelectedItem!).Text;
+        bool isLeft = panel == LeftPanel;
+        string label = isLeft ? "Original" : ((Choice)FilterChoice.SelectedItem!).Text;
 
-        if (panel == LeftPanel && _isStretched)
+        if (_isStretched)
         {
-            label = "Image";
-            pixel += " (stretched to 8 bits)";
+            label = isLeft ? "Image" : label;
+            pixel += isLeft ? " (stretched to 8 bits)" : " (from an image stretched to 8 bits)";
         }
 
         string zoom = (panel.Zoom * 100).ToString("0.#", CultureInfo.CurrentCulture);

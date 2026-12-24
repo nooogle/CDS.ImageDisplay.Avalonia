@@ -1,3 +1,4 @@
+using System.Globalization;
 using OpenCvSharp;
 
 namespace CDS.ImageDisplay.Demo;
@@ -18,7 +19,9 @@ internal sealed record ImageFile(Mat Image, string Description, bool IsStretched
     /// Decodes an image file. 8-bit images are not changed. Any others are stretched so that their
     /// least value becomes 0 and their greatest 255.
     /// </summary>
-    /// <exception cref="InvalidDataException">OpenCV cannot read the file.</exception>
+    /// <exception cref="InvalidDataException">
+    /// OpenCV cannot read the file, or the range of its values is too extreme to stretch.
+    /// </exception>
     public static ImageFile Decode(byte[] content)
     {
         using Mat image = ReadPixels(content);
@@ -110,9 +113,24 @@ internal sealed record ImageFile(Mat Image, string Description, bool IsStretched
         Cv2.MinMaxLoc(values, out double min, out double max, out _, out _, finite);
         bool isConstant = min == max;
         double scale = isConstant ? 0 : 255 / (max - min);
+        (string from, string to) = FormatRange(min, max);
 
+        // The first is a range too wide for a double, and the second one too narrow to divide by.
+        if (!double.IsFinite(max - min) || !double.IsFinite(scale))
+        {
+            throw new InvalidDataException($"its values, from {from} to {to}, cannot be stretched to 8 bits.");
+        }
+
+        // Step by step in 64-bit floating point. OpenCV converts straight to 8 bits with less precision,
+        // which loses a narrow range that is far from 0.
+        using var wide = new Mat();
+        values.ConvertTo(wide, MatType.CV_64F);
+        Cv2.Subtract(wide, new Scalar(min), wide);
+        wide.ConvertTo(wide, MatType.CV_64F, scale, isConstant ? MidGrey : 0);
+
+        using Mat wideImage = wide.ReshapeChannels(image.Channels());
         var result = new Mat();
-        image.ConvertTo(result, MatType.CV_8UC(image.Channels()), scale, isConstant ? MidGrey : -min * scale);
+        wideImage.ConvertTo(result, MatType.CV_8UC(image.Channels()));
 
         // OpenCV does not define what these become: infinity should be white, and the rest black.
         using Mat shown = result.ReshapeChannels(1);
@@ -122,8 +140,30 @@ internal sealed record ImageFile(Mat Image, string Description, bool IsStretched
         Cv2.Compare(values, new Scalar(max), odd, CmpTypes.GT);
         shown.SetTo(new Scalar(255), odd);
 
-        how = isConstant ? $"every value {min:G6} shown as {MidGrey}" : $"range {min:G6} to {max:G6} shown as 0 to 255";
+        how = isConstant ? $"every value {min:G6} shown as {MidGrey}" : $"range {from} to {to} shown as 0 to 255";
         return result;
+    }
+
+
+    /// <summary>
+    /// Writes the ends of a range with six significant digits, or as many more as they need to differ.
+    /// </summary>
+    private static (string From, string To) FormatRange(double min, double max)
+    {
+        const int MostDigits = 17; // Enough to tell any two doubles apart.
+        string from;
+        string to;
+        int digits = 6;
+
+        do
+        {
+            from = min.ToString($"G{digits}", CultureInfo.CurrentCulture);
+            to = max.ToString($"G{digits}", CultureInfo.CurrentCulture);
+            digits++;
+        }
+        while (from == to && digits <= MostDigits);
+
+        return (from, to);
     }
 
 

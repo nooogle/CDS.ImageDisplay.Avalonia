@@ -12,6 +12,7 @@
             "console": "internalConsole",
             "stopAtEntry": false,
             // On macOS, Homebrew's .NET 10 sits beside a newer .NET that is found first, so name it.
+            // This path is for Homebrew on Apple silicon; change it if .NET is installed elsewhere.
             "osx": {
                 "program": "/opt/homebrew/opt/dotnet@10/libexec/dotnet",
                 "args": [

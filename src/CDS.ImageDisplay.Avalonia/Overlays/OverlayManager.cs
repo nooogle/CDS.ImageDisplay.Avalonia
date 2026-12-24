@@ -17,6 +17,15 @@ namespace CDS.ImageDisplay.Overlays;
 /// repaint is posted to the UI thread, and many changes made before it runs cost one repaint.
 /// </para>
 /// <para>
+/// An image set from another thread is shown only when the UI thread is free, so overlays set with it can
+/// briefly be drawn over the image before it, on the panel or in
+/// <see cref="Display.BitmapDisplayPanel.RenderImageWithOverlays"/>.
+/// </para>
+/// <para>
+/// Do not change overlays from inside another control's <c>Render</c> method, because Avalonia throws an
+/// exception. The panel's own paint hooks can change them.
+/// </para>
+/// <para>
 /// Positions and sizes are in image pixels, measured from the top-left corner of the top-left pixel, so the
 /// middle of that pixel is (0.5, 0.5). They are multiplied by
 /// <see cref="Display.BitmapDisplayPanel.MapImageToDisplayScaleFactor"/>. Line widths, crosshair arms and
@@ -94,8 +103,8 @@ public sealed class OverlayManager
 
     /// <summary>
     /// Starts a batch of changes: until the returned scope is disposed, the panel keeps painting the
-    /// overlays as they were, then swaps in the result and repaints once. Scopes may nest; the swap happens
-    /// when the outermost one closes.
+    /// overlays as they were, then swaps in the result and repaints once. Scopes may nest, and those open on
+    /// different threads count as nested: the swap happens when all are closed.
     /// </summary>
     /// <returns>A scope that ends the batch when disposed.</returns>
     public IDisposable BeginUpdate()

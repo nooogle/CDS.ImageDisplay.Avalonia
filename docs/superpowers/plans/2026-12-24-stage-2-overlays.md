@@ -287,7 +287,7 @@ public sealed class OverlayTextPanel
   - `Result_AfterTheNextImage_IsUnchanged`.
   - `NoImage_ReturnsNull`, and `FromWorker_Throws` with `InvalidOperationException`.
 - [ ] **Step 2: Run them.** Expected: build fails, method not found.
-- [ ] **Step 3: Implement** with a 96 dpi `RenderTargetBitmap`: the image with interpolation `None`, then the shapes with mapping `(default, MapImageToDisplayScaleFactor, 1)` and `TextRenderingMode.Antialias`, through `PushTextOptions`. The docs should say that partly transparent pixels can change by one level, because the result is premultiplied (tested). A 12,000×9,000 image takes about 0.2 s (tested).
+- [ ] **Step 3: Implement** with a 96 dpi `RenderTargetBitmap`: the image with interpolation `None`, then the shapes with mapping `(default, MapImageToDisplayScaleFactor, 1)` and `TextRenderingMode.Antialias`, through `PushTextOptions`. The docs should say that, because the result is premultiplied, the colour of a partly transparent pixel is kept less precisely: it can change by one level at half transparency, and by more the more transparent it is. Opaque pixels are exact (tested). A 12,000×9,000 image takes about 0.2 s (tested).
 - [ ] **Step 4: Run the whole test project.** Expected: all pass.
 - [ ] **Step 5: Commit** `feat: full-resolution image with its overlays`.
 
@@ -335,7 +335,7 @@ public sealed class OverlayTextPanel
   - `Live_OverlaysFollowTheBall`: the left panel's image with overlays differs from the image alone near the ball's centre.
   - `OpenedFile_ClearsTheTestImagesOverlays`.
   - `HooksSwitch_DrawsTheGrid`: turning `HooksSwitch` on changes the left panel's frame. It starts off.
-  - `SaveAsync_WritesAPngOfTheImageSize`: `internal Task SaveAsync(Func<Task<Stream>> openWrite)` writes a file that OpenCV reads back at the left image's size.
+  - `SaveAsync_WritesAPngOfTheImageAndItsOverlays`: `internal Task SaveAsync(Func<Task<Stream>> openWrite)` writes a file that OpenCV reads back at the left image's size, with an overlay on it.
 - [ ] **Step 2: Run them.** Expected: build fails, `OverlaySwitch` not found.
 - [ ] **Step 3: Extend the demo.**
   - The test image shows one of each shape, each with a text label, and every dash style.

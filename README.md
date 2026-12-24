@@ -100,6 +100,8 @@ public static class Inspection
 
 - Overlays stay until they are cleared, even if the image changes. Inside `BeginUpdate`, the panel keeps
   painting the old ones until the scope ends, so a half-built set is never seen.
+- The image is shown when the UI thread is free, so the overlays can briefly be a frame ahead of it, on the
+  panel and in an image saved while frames are arriving.
 - Positions are measured from the top-left corner of the top-left pixel, so the middle of that pixel is
   (0.5, 0.5). OpenCV calls it (0, 0). The methods that take OpenCvSharp types add the half pixel for you,
   except for `Rect`, `Rect2f` and the position of text, which already start at a corner.
@@ -143,6 +145,8 @@ image:
 using Bitmap? result = ImagePanel.RenderImageWithOverlays();
 result?.Save("result.png", PngBitmapEncoderOptions.Default);
 ```
+
+Line widths, crosshairs and text are in image pixels here, so they look thin and small on a large image.
 
 ## Choosing a native OpenCV package
 

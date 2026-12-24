@@ -147,9 +147,16 @@ public sealed class OverlayManagerExtensionsTests
         var centre = new PointF(3.5f, 4.5f);
         var end = new PointF(12.5f, 9.5f);
         PointF[] corners = [centre, new(12.5f, 5.5f), new(6.5f, 12.5f)];
-        var box = new RotatedRect(new Point2f(3, 4), new Size2f(8, 4), 30);
+
+        // The same for (3.25, 4.75) and others that are not whole, so that rounding one shows.
+        var centre2f = new PointF(3.75f, 5.25f);
+        var end2f = new PointF(12.75f, 10.25f);
+        PointF[] corners2f = [centre2f, new(12.75f, 6.25f), new(7.25f, 12.75f)];
+        var box = new RotatedRect(new Point2f(3.25f, 4.75f), new Size2f(8.25f, 4.75f), 30.5f);
         var rectangle = new RectangleF(3, 4, 8, 6);
+        var rectangle2f = new RectangleF(3.25f, 4.75f, 8.25f, 6.25f);
         var corner = new PointF(3, 4);
+        var corner2f = new PointF(3.25f, 4.75f);
         const DashStyle dash = DashStyle.Dash;
         const FontStyle style = FontStyle.Bold | FontStyle.Underline;
 
@@ -159,44 +166,45 @@ public sealed class OverlayManagerExtensionsTests
                 o => o.AddRectangle(new Rect(3, 4, 8, 6), s_line, 3, s_fill, dash),
                 o => o.AddRectangle(rectangle, s_line, 3, s_fill, dash)),
             "Rectangle Rect2f" => (
-                o => o.AddRectangle(new Rect2f(3, 4, 8, 6), s_line, 3, s_fill, dash),
-                o => o.AddRectangle(rectangle, s_line, 3, s_fill, dash)),
+                o => o.AddRectangle(new Rect2f(3.25f, 4.75f, 8.25f, 6.25f), s_line, 3, s_fill, dash),
+                o => o.AddRectangle(rectangle2f, s_line, 3, s_fill, dash)),
             "Circle Point" => (
                 o => o.AddCircle(new Point(3, 4), 4, s_line, 3, s_fill, dash),
                 o => o.AddCircle(centre, 4, s_line, 3, s_fill, dash)),
             "Circle Point2f" => (
-                o => o.AddCircle(new Point2f(3, 4), 4, s_line, 3, s_fill, dash),
-                o => o.AddCircle(centre, 4, s_line, 3, s_fill, dash)),
+                o => o.AddCircle(new Point2f(3.25f, 4.75f), 4, s_line, 3, s_fill, dash),
+                o => o.AddCircle(centre2f, 4, s_line, 3, s_fill, dash)),
             "Ellipse RotatedRect" => (
                 o => o.AddEllipse(box, s_line, 3, s_fill, dash),
-                o => o.AddEllipse(centre, 8, 4, 30, s_line, 3, s_fill, dash)),
+                o => o.AddEllipse(centre2f, 8.25f, 4.75f, 30.5f, s_line, 3, s_fill, dash)),
             "RotatedRectangle RotatedRect" => (
                 o => o.AddRotatedRectangle(box, s_line, 3, s_fill, dash),
-                o => o.AddRotatedRectangle(centre, 8, 4, 30, s_line, 3, s_fill, dash)),
+                o => o.AddRotatedRectangle(centre2f, 8.25f, 4.75f, 30.5f, s_line, 3, s_fill, dash)),
             "Line Point" => (
                 o => o.AddLine(new Point(3, 4), new Point(12, 9), s_line, 3, dash),
                 o => o.AddLine(centre, end, s_line, 3, dash)),
             "Line Point2f" => (
-                o => o.AddLine(new Point2f(3, 4), new Point2f(12, 9), s_line, 3, dash),
-                o => o.AddLine(centre, end, s_line, 3, dash)),
+                o => o.AddLine(new Point2f(3.25f, 4.75f), new Point2f(12.25f, 9.75f), s_line, 3, dash),
+                o => o.AddLine(centre2f, end2f, s_line, 3, dash)),
             "Polygon Point" => (
                 o => o.AddPolygon([new Point(3, 4), new Point(12, 5), new Point(6, 12)], s_line, 3, s_fill, dash),
                 o => o.AddPolygon(corners, s_line, 3, s_fill, dash)),
             "Polygon Point2f" => (
-                o => o.AddPolygon([new Point2f(3, 4), new Point2f(12, 5), new Point2f(6, 12)], s_line, 3, s_fill, dash),
-                o => o.AddPolygon(corners, s_line, 3, s_fill, dash)),
+                o => o.AddPolygon(
+                    [new Point2f(3.25f, 4.75f), new Point2f(12.25f, 5.75f), new Point2f(6.75f, 12.25f)], s_line, 3, s_fill, dash),
+                o => o.AddPolygon(corners2f, s_line, 3, s_fill, dash)),
             "Crosshair Point" => (
                 o => o.AddCrosshair(new Point(3, 4), 20, 5, s_line, 3, dash),
                 o => o.AddCrosshair(centre, 20, 5, s_line, 3, dash)),
             "Crosshair Point2f" => (
-                o => o.AddCrosshair(new Point2f(3, 4), 20, 5, s_line, 3, dash),
-                o => o.AddCrosshair(centre, 20, 5, s_line, 3, dash)),
+                o => o.AddCrosshair(new Point2f(3.25f, 4.75f), 20, 5, s_line, 3, dash),
+                o => o.AddCrosshair(centre2f, 20, 5, s_line, 3, dash)),
             "Text Point" => (
                 o => o.AddText("Ab", new Point(3, 4), s_line, 30.5, "Courier New", style),
                 o => o.AddText("Ab", corner, s_line, 30.5, "Courier New", style)),
             "Text Point2f" => (
-                o => o.AddText("Ab", new Point2f(3, 4), s_line, 30.5, "Courier New", style),
-                o => o.AddText("Ab", corner, s_line, 30.5, "Courier New", style)),
+                o => o.AddText("Ab", new Point2f(3.25f, 4.75f), s_line, 30.5, "Courier New", style),
+                o => o.AddText("Ab", corner2f, s_line, 30.5, "Courier New", style)),
             _ => throw new ArgumentOutOfRangeException(nameof(overload), overload, "Unknown overload."),
         };
     }

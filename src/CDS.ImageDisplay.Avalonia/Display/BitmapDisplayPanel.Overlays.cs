@@ -38,7 +38,8 @@ public partial class BitmapDisplayPanel
     /// </para>
     /// <para>
     /// The image is the one the panel has now. One set from another thread is included only once the panel
-    /// has taken it, which <see cref="ImageSizeChanged"/> and <see cref="ImageSize"/> also wait for.
+    /// has taken it. <see cref="ImageSize"/> and <see cref="ImageSizeChanged"/> do not reflect it until then
+    /// either.
     /// </para>
     /// <para>
     /// The result is premultiplied by alpha, so the colour of a partly transparent pixel is kept less

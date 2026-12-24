@@ -597,10 +597,12 @@ public sealed class DemoWindowTests
 
 
     [TestMethod]
-    public Task SaveAsync_WritesAPngOfTheImageSize() => OnWindow(async window =>
+    public Task SaveAsync_WritesAPngOfTheImageAndItsOverlays() => OnWindow(async window =>
     {
         await OpenTiffAsync(window, Tiff(MatType.CV_8UC1, 10, 77, 200));
         window.PaletteChoice.SelectedValue = GreyscalePaletteMode.Standard; // The palette is saved too.
+        window.LeftPanel.Overlays.AddRectangle(
+            new System.Drawing.RectangleF(2, 0, 1, 2), System.Drawing.Color.Lime, fillColor: System.Drawing.Color.Lime);
         var file = new MemoryStream();
 
         await window.SaveAsync(() => Task.FromResult<Stream>(file));
@@ -611,6 +613,7 @@ public sealed class DemoWindowTests
         using Mat saved = Cv2.ImDecode(content, ImreadModes.Color);
         new Size(saved.Width, saved.Height).Should().Be(window.LeftPanel.ImageSize);
         saved.At<Vec3b>(1, 1).Should().Be(new Vec3b(77, 77, 77));
+        saved.At<Vec3b>(1, 2).Should().Be(new Vec3b(0, 255, 0), "the overlay covers the last column");
         window.SaveButton.IsEnabled.Should().BeTrue();
     });
 

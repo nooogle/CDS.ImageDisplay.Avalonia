@@ -109,9 +109,20 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
+    /// The line selection, which is drawn while <see cref="MouseMode"/> is <see cref="ImageMouseMode.Line"/>.
+    /// </summary>
+    public LineTool LineTool { get; }
+
+
+    /// <summary>
     /// The selection tool that <see cref="MouseMode"/> chooses, if any.
     /// </summary>
-    private SelectionTool? ActiveTool => MouseMode == ImageMouseMode.Region ? RegionTool : null;
+    private SelectionTool? ActiveTool => MouseMode switch
+    {
+        ImageMouseMode.Region => RegionTool,
+        ImageMouseMode.Line => LineTool,
+        _ => null,
+    };
 
 
     /// <inheritdoc/>
@@ -167,7 +178,12 @@ public partial class BitmapDisplayPanel
     /// <summary>
     /// Passes on the size of the image, which each tool ignores unless it has changed.
     /// </summary>
-    private void TellToolsTheImageSize() => RegionTool.SetImageSize(MappedImageSize());
+    private void TellToolsTheImageSize()
+    {
+        Size size = MappedImageSize();
+        RegionTool.SetImageSize(size);
+        LineTool.SetImageSize(size);
+    }
 
 
     /// <summary>

@@ -15,3 +15,18 @@ public sealed class RegionEventArgs : EventArgs
     /// </summary>
     public Rectangle? Region { get; }
 }
+
+
+/// <summary>
+/// Data for the events of a <see cref="LineTool"/>.
+/// </summary>
+public sealed class LineEventArgs : EventArgs
+{
+    internal LineEventArgs(ImageLine? line) => Line = line;
+
+
+    /// <summary>
+    /// The line in image coordinates, or <see langword="null"/> if there is none.
+    /// </summary>
+    public ImageLine? Line { get; }
+}

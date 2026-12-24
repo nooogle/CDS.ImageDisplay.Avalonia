@@ -71,6 +71,47 @@ public sealed class RegionToolInputTests
 
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task Drag_WhollyBesideTheImage_KeepsTheOldRegion(bool hasRegion) => OnPanel(host =>
+    {
+        Rectangle? region = hasRegion ? new Rectangle(10, 20, 20, 40) : null;
+        SetImage(host.Panel, 40, 100);
+        host.Panel.RegionTool.Region = region;
+        host.Settle();
+        Log log = Listen(host);
+
+        // The image covers 60 to 140 across.
+        Drag(host, new Point(5, 50), new Point(30, 150));
+        Drag(host, new Point(195, 50), new Point(170, 150));
+
+        host.Panel.RegionTool.Region.Should().Be(region);
+        log.Dragging.Should().BeEmpty();
+        log.Changed.Should().BeEmpty();
+    });
+
+
+    [TestMethod]
+    public Task Drag_OntoTheImageAndOffAgain_KeepsTheOldRegion() => OnPanel(host =>
+    {
+        var region = new Rectangle(10, 60, 20, 30);
+        SetImage(host.Panel, 40, 100);
+        host.Panel.RegionTool.Region = region;
+        host.Settle();
+        Log log = Listen(host);
+
+        host.Window.MouseDown(new Point(30, 20), MouseButton.Left);
+        Move(host, new Point(80, 60));
+        Move(host, new Point(40, 60));
+        Release(host, new Point(40, 60));
+
+        host.Panel.RegionTool.Region.Should().Be(region);
+        log.Dragging.Should().Equal(new Rectangle(0, 10, 10, 20), region);
+        log.Changed.Should().BeEmpty();
+    });
+
+
+    [TestMethod]
     public Task Drag_Inside_MovesIt() => WithRegion(host =>
     {
         Log log = Listen(host);
@@ -140,8 +181,8 @@ public sealed class RegionToolInputTests
         SetImage(host.Panel, 100, 50);
         host.Settle();
 
-        // Below the image, so that both ends are limited to its bottom edge.
-        Drag(host, new Point(20, 170), new Point(80, 180));
+        // From the last row of pixels to below the image, so that both ends are nearest to its bottom edge.
+        Drag(host, new Point(20, 149.6), new Point(80, 180));
 
         host.Panel.RegionTool.Region.Should().Be(new Rectangle(10, 49, 30, 1));
     });

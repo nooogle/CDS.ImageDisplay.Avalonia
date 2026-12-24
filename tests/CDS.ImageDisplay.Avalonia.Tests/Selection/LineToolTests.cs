@@ -182,13 +182,40 @@ public sealed class LineToolTests
 
 
     [TestMethod]
-    public Task Drag_WithBothEndsInReach_MovesTheStart() => OnPanel(host =>
+    [DataRow(100, 50, 70, 54, 50)]
+    [DataRow(108, 50, 50, 54, 70)]
+    [DataRow(104, 50, 70, 54, 70)]
+    public Task Drag_ShortLine_MovesTheNearerEndOrTheMiddle(
+        double x, float startX, float startY, float endX, float endY) => OnPanel(host =>
     {
-        host.Panel.LineTool.Line = new ImageLine(new PointF(50, 50), new PointF(53, 50));
+        // 8 units long on the panel, so both ends are within reach everywhere on it.
+        host.Panel.LineTool.Line = new ImageLine(new PointF(50, 50), new PointF(54, 50));
 
-        Drag(host, new Point(103, 100), new Point(103, 140));
+        Drag(host, new Point(x, 100), new Point(x, 140));
 
-        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(50, 70), new PointF(53, 50)));
+        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(startX, startY), new PointF(endX, endY)));
+    });
+
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task Drag_WhollyBesideTheImage_KeepsTheOldLine(bool hasLine) => OnPanel(host =>
+    {
+        ImageLine? line = hasLine ? new ImageLine(new PointF(5, 20), new PointF(35, 70)) : null;
+        SetImage(host.Panel, 40, 100);
+        host.Panel.LineTool.Line = line;
+        host.Settle();
+        int events = 0;
+        host.Panel.LineTool.LineDragging += (_, _) => events++;
+        host.Panel.LineTool.LineChanged += (_, _) => events++;
+
+        // The image covers 60 to 140 across.
+        Drag(host, new Point(5, 50), new Point(30, 150));
+        Drag(host, new Point(195, 50), new Point(170, 150));
+
+        host.Panel.LineTool.Line.Should().Be(line);
+        events.Should().Be(0);
     });
 
 

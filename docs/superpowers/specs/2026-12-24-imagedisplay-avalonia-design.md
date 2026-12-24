@@ -201,6 +201,9 @@ is active.
 
 - A press becomes a drag after 3 units of movement, so a shaky click changes nothing. Clicking away from a region or line
   clears it. WinForms has no threshold, and a click there left a zero-length line. (Decided 2026-12-24.)
+- A press takes the nearest point, or the nearer end of a line. The middle third of a line always moves all of it, so
+  that a short line can be moved. WinForms always prefers the start. (Decided 2026-12-24.)
+- A drag that stays beside the image draws nothing and keeps the old selection. (Decided 2026-12-24.)
 - The selection changes only when the drag ends. Until then the property keeps its old value, the `Dragging` events carry
   the new one, and only the new shape is drawn. (Decided 2026-12-24.)
 - Escape, lost capture, a new image size, or a change of mode, lock, visibility or selection from code cancels a drag and

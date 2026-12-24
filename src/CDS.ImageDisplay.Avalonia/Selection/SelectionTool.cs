@@ -274,6 +274,15 @@ public abstract class SelectionTool : AvaloniaObject
 
 
     /// <summary>
+    /// Whether the area between two positions takes in any of the image. A drag that does not is wholly beside it,
+    /// so it draws nothing.
+    /// </summary>
+    private protected bool CoversImage(PointF from, PointF to) =>
+        Math.Max(from.X, to.X) > 0 && Math.Min(from.X, to.X) < ImageSize.Width
+        && Math.Max(from.Y, to.Y) > 0 && Math.Min(from.Y, to.Y) < ImageSize.Height;
+
+
+    /// <summary>
     /// The nearest position that is on the image.
     /// </summary>
     private protected PointF LimitToImage(PointF position) => new(

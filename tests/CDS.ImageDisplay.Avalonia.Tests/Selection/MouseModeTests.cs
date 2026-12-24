@@ -539,6 +539,39 @@ public sealed class MouseModeTests
 
 
     [TestMethod]
+    [DataRow(ImageMouseMode.None, true, false)]
+    [DataRow(ImageMouseMode.None, true, true)]
+    [DataRow(ImageMouseMode.Region, false, false)]
+    [DataRow(ImageMouseMode.Region, false, true)]
+    [DataRow(ImageMouseMode.Region, true, false)]
+    public Task Focusable_AppsValueRemoved_FollowsTheModeAgain(ImageMouseMode mode, bool value, bool fromStyle) => OnPanel(mode, host =>
+    {
+        BitmapDisplayPanel panel = host.Panel;
+
+        if (fromStyle)
+        {
+            panel.Styles.Add(new Style(x => x.OfType<BitmapDisplayPanel>().Class("special"))
+            {
+                Setters = { new Setter(InputElement.FocusableProperty, value) },
+            });
+            panel.Classes.Add("special");
+        }
+        else
+        {
+            panel.Focusable = value;
+        }
+
+        host.Settle();
+        panel.Focusable.Should().Be(value);
+
+        if (fromStyle) { panel.Classes.Remove("special"); } else { panel.ClearValue(InputElement.FocusableProperty); }
+
+        host.Settle();
+        panel.Focusable.Should().Be(mode != ImageMouseMode.None);
+    });
+
+
+    [TestMethod]
     public Task ViewLockedDuringACustomDrag_DoesNotEndIt() => OnPanel(ImageMouseMode.Custom, host =>
     {
         List<string> log = Record(host.Panel);

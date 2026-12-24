@@ -871,6 +871,9 @@ public partial class BitmapDisplayPanel : Control
     /// </remarks>
     private void PublishView(bool imageSizeChanged = false)
     {
+        // Before the properties and events, so that their handlers find selections that fit the image.
+        TellToolsTheImageSize();
+
         // SetCurrentValue leaves the app's bindings in place.
         if (DisplayMode != _view.Mode)
         {
@@ -882,8 +885,6 @@ public partial class BitmapDisplayPanel : Control
             SetCurrentValue(ZoomProperty, _view.Zoom);
         }
 
-        // Before the events, so that their handlers find selections that fit the image.
-        TellToolsTheImageSize();
         UpdateCursor();
 
         // Before the events, so that their handlers find both panels matching.

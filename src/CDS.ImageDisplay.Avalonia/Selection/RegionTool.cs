@@ -207,7 +207,7 @@ public sealed class RegionTool : SelectionTool
             clicked: grip is null ? null : _region,
             follow: _region is { } region && grip is { } held
                 ? pointer => MoveEdges(region, held, pointer.X - start.X, pointer.Y - start.Y)
-                : pointer => Draw(start, pointer),
+                : pointer => CoversImage(start, pointer) ? Draw(start, pointer) : _region,
             report: dragged => RegionDragging?.Invoke(this, new RegionEventArgs(dragged)),
             commit: ChangeByUser);
     }

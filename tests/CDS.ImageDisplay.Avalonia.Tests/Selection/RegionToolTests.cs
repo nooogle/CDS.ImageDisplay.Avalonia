@@ -239,6 +239,27 @@ public sealed class RegionToolTests
 
 
     [TestMethod]
+    public Task Region_SmallerImage_IsClippedBeforeTheZoomChanges() => OnPanel(host =>
+    {
+        BitmapDisplayPanel panel = host.Panel;
+        panel.RegionTool.Region = new Rectangle(10, 20, 60, 60);
+        panel.LineTool.Line = new ImageLine(new PointF(10, 10), new PointF(90, 10));
+        var seen = new List<(System.Drawing.Size Image, Rectangle? Region, bool IsLineInside)>();
+        panel.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BitmapDisplayPanel.ZoomProperty)
+            {
+                seen.Add((panel.ImageSize, panel.RegionTool.Region, panel.LineTool.Line!.Value.End.X < 50));
+            }
+        };
+
+        SetImage(panel, 50, 40);
+
+        seen.Should().Equal((new System.Drawing.Size(50, 40), new Rectangle(10, 20, 40, 20), true));
+    });
+
+
+    [TestMethod]
     public Task Region_ClippingItSetsAnotherImage_EveryToolHasTheLastSize() => OnPanel(host =>
     {
         BitmapDisplayPanel panel = host.Panel;

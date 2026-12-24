@@ -54,6 +54,14 @@ The spec was silent or loose on these points; Task 1 adds them to it. **[differs
 
 **Pixel readout:** `TryGetPixel` is enough. One trap needs a line in its docs: it takes real image pixels, so when `MapImageToDisplayScaleFactor` is not 1, a position from `MapDisplayToImage` must be multiplied by that factor first.
 
+**Changed after the review of PR #3**, with Jon's approval. Where the tasks below differ, these win:
+
+- A press takes the nearest point; the last one wins only a tie. It takes the nearer end of a line, and the middle third
+  of a line always moves all of it.
+- A drag that stays beside the image draws nothing and keeps the old selection.
+- `PublishView` gives the tools the image size before it sets the properties, not after.
+- When the app takes its `Focusable` value away, the mode decides again.
+
 ## Who gets each gesture
 
 | Gesture | None | Region | Line | Points | Custom |

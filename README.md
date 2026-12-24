@@ -208,6 +208,7 @@ public partial class CropWindow : Window
   cancels a drag with a selection tool.
 - While the panel has the keyboard focus, which it takes when the user draws or clicks the region, the arrow keys
   move the region by 1 pixel, or by 10 with Ctrl or ⌘. With Shift they resize it.
+- A press takes the nearest point, or the nearer end of the line. The middle third of the line moves all of it.
 - Read or set the selection with `RegionTool.Region`, `LineTool.Line` and `PointsTool.Points`, on the UI thread
   only. They change when a drag ends. Until then, `RegionDragging`, `LineDragging` and `PointsDragging` report
   what is being drawn. Neither these nor the `Changed` events are raised when your code sets a selection.

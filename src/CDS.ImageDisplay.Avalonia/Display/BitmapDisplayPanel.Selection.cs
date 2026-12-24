@@ -4,6 +4,7 @@ using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CDS.ImageDisplay.Overlays;
 using CDS.ImageDisplay.Selection;
 using Size = System.Drawing.Size;
@@ -158,10 +159,38 @@ public partial class BitmapDisplayPanel
         e.Key == Key.Space && (e.KeyModifiers & (KeyModifiers.Alt | KeyModifiers.Control | KeyModifiers.Meta)) == 0;
 
 
-    private static bool CoerceFocusable(AvaloniaObject panel, bool value) =>
-        ((BitmapDisplayPanel)panel)._isModeSettingFocusable
-            ? panel.GetValue(MouseModeProperty) != ImageMouseMode.None
-            : value;
+    private static bool CoerceFocusable(AvaloniaObject sender, bool value)
+    {
+        var panel = (BitmapDisplayPanel)sender;
+
+        if (panel._isModeSettingFocusable) { return panel.MouseMode != ImageMouseMode.None; }
+
+        // The app is setting its value or taking it away, and Avalonia does not say which until this has returned.
+        // Without a value from the app, the mode decides again.
+        panel.Dispatcher.Post(panel.LetModeDecideFocusable, DispatcherPriority.Send);
+        return value;
+    }
+
+
+    /// <summary>
+    /// Works out <see cref="InputElement.Focusable"/> from the mode, unless the app has given it a value.
+    /// </summary>
+    private void LetModeDecideFocusable()
+    {
+        // Not IsSet, which is also true once the coercion has replaced the default value.
+        if (GetBaseValue(FocusableProperty).HasValue) { return; }
+
+        _isModeSettingFocusable = true;
+
+        try
+        {
+            CoerceValue(FocusableProperty);
+        }
+        finally
+        {
+            _isModeSettingFocusable = false;
+        }
+    }
 
 
     private void OnMouseModePropertyChanged()
@@ -171,21 +200,7 @@ public partial class BitmapDisplayPanel
             EndDrag();
         }
 
-        // Not IsSet, which is also true once the coercion has replaced the default value.
-        if (!GetBaseValue(FocusableProperty).HasValue)
-        {
-            _isModeSettingFocusable = true;
-
-            try
-            {
-                CoerceValue(FocusableProperty);
-            }
-            finally
-            {
-                _isModeSettingFocusable = false;
-            }
-        }
-
+        LetModeDecideFocusable();
         RequestOverlayRepaint();
         UpdateCursor();
     }

@@ -258,16 +258,24 @@ public sealed class PointsTool : SelectionTool
     {
         if (!IsOnImage(mapping.MapBack(position))) { return null; }
 
-        // Of points that overlap, the one drawn last is on top.
-        for (int index = _points.Count - 1; index >= 0; index--)
+        int? nearest = null;
+        double nearestDistance = GrabDistance;
+
+        for (int index = 0; index < _points.Count; index++)
         {
-            if (IsOnImage(_points[index]) && Point.Distance(mapping.Map(_points[index]), position) <= GrabDistance)
+            if (!IsOnImage(_points[index])) { continue; }
+
+            double distance = Point.Distance(mapping.Map(_points[index]), position);
+
+            // Of points equally near, the last wins, because it is drawn on top.
+            if (distance <= nearestDistance)
             {
-                return index;
+                nearest = index;
+                nearestDistance = distance;
             }
         }
 
-        return null;
+        return nearest;
     }
 
 

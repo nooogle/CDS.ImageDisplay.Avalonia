@@ -585,14 +585,40 @@ public sealed class PointsToolTests
 
 
     [TestMethod]
-    public Task Points_OverlappingOnes_TheLastIsGrabbed() => OnPanel(host =>
+    [DataRow(100, 50, 70, 52, 50)]
+    [DataRow(104, 50, 50, 52, 70)]
+    public Task Drag_WithTwoPointsInReach_MovesTheNearest(
+        double x, float firstX, float firstY, float secondX, float secondY) => OnPanel(host =>
     {
-        // The pointer is nearer to the first.
         host.Panel.PointsTool.Points = [new PointF(50, 50), new PointF(52, 50), new PointF(90, 90)];
+
+        Drag(host, new Point(x, 100), new Point(x, 140));
+
+        host.Panel.PointsTool.Points.Should().Equal(
+            new PointF(firstX, firstY), new PointF(secondX, secondY), new PointF(90, 90));
+    });
+
+
+    [TestMethod]
+    public Task RightClick_WithTwoPointsInReach_RemovesTheNearest() => OnPanel(host =>
+    {
+        host.Panel.PointsTool.Points = [new PointF(50, 50), new PointF(52, 50)];
+
+        host.Window.MouseDown(new Point(100, 100), MouseButton.Right);
+        host.Window.MouseUp(new Point(100, 100), MouseButton.Right);
+
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(52, 50));
+    });
+
+
+    [TestMethod]
+    public Task Points_InTheSamePlace_TheLastIsGrabbed() => OnPanel(host =>
+    {
+        host.Panel.PointsTool.Points = [new PointF(50, 50), new PointF(50, 50), new PointF(90, 90)];
 
         Drag(host, new Point(100, 100), new Point(100, 140));
 
-        host.Panel.PointsTool.Points.Should().Equal(new PointF(50, 50), new PointF(52, 70), new PointF(90, 90));
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(50, 50), new PointF(50, 70), new PointF(90, 90));
     });
 
 

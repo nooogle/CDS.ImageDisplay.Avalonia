@@ -165,7 +165,7 @@ public sealed class LineTool : SelectionTool
             clicked: grip is null ? null : _line,
             follow: _line is { } line && grip is { } held
                 ? pointer => Move(line, held, pointer.X - start.X, pointer.Y - start.Y)
-                : pointer => Between(LimitToImage(start), LimitToImage(pointer)),
+                : pointer => CoversImage(start, pointer) ? Between(LimitToImage(start), LimitToImage(pointer)) : _line,
             report: dragged => LineDragging?.Invoke(this, new LineEventArgs(dragged)),
             commit: ChangeByUser);
     }
@@ -194,9 +194,23 @@ public sealed class LineTool : SelectionTool
         Point start = mapping.Map(line.Start);
         Point end = mapping.Map(line.End);
 
-        return IsAtEnd(position, start) ? Grip.Start
-            : IsAtEnd(position, end) ? Grip.End
-            : DistanceToSegment(position, start, end) <= GrabDistance ? Grip.Whole
+        double along = FractionAlong(position, start, end);
+        bool isOnLine = Point.Distance(position, start + ((end - start) * along)) <= GrabDistance;
+
+        // The middle third is never an end, so that a short line can still be moved.
+        if (isOnLine && along is > 1.0 / 3 and < 2.0 / 3) { return Grip.Whole; }
+
+        bool isAtStart = IsAtEnd(position, start);
+        bool isAtEnd = IsAtEnd(position, end);
+
+        if (isAtStart && isAtEnd)
+        {
+            return Point.Distance(position, end) < Point.Distance(position, start) ? Grip.End : Grip.Start;
+        }
+
+        return isAtStart ? Grip.Start
+            : isAtEnd ? Grip.End
+            : isOnLine ? Grip.Whole
             : null;
     }
 
@@ -206,16 +220,14 @@ public sealed class LineTool : SelectionTool
         Math.Abs(position.X - end.X) <= GrabDistance && Math.Abs(position.Y - end.Y) <= GrabDistance;
 
 
-    private static double DistanceToSegment(Point position, Point start, Point end)
+    /// <summary>
+    /// How far along a line the place on it nearest to a position is, from 0 at the start to 1 at the end.
+    /// </summary>
+    private static double FractionAlong(Point position, Point start, Point end)
     {
-        Vector segment = end - start;
-        Vector toPosition = position - start;
-        double lengthSquared = segment.SquaredLength;
-
-        // How far along the segment the nearest place on it is, from 0 to 1.
-        double along = lengthSquared > 0 ? Math.Clamp(Vector.Dot(toPosition, segment) / lengthSquared, 0, 1) : 0;
-
-        return (toPosition - (segment * along)).Length;
+        Vector line = end - start;
+        double lengthSquared = line.SquaredLength;
+        return lengthSquared > 0 ? Math.Clamp(Vector.Dot(position - start, line) / lengthSquared, 0, 1) : 0;
     }
 
 

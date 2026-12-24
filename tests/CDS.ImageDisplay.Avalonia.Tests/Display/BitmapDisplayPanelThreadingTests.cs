@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -251,7 +252,8 @@ public sealed class BitmapDisplayPanelThreadingTests
         bool inputDispatched = false;
         bool floodEnded = false;
 
-        host.Panel.PointerWheelChanged += (_, _) => wheelSeen.Set();
+        // The panel handles the event itself, by zooming.
+        host.Panel.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => wheelSeen.Set(), handledEventsToo: true);
 
         // This runs for every image shown, because the worker never sets one of the size on display.
         // It lets a whole SetImage call go by, which guarantees that another callback is queued

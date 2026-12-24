@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Bitmap = Avalonia.Media.Imaging.Bitmap;
 using Point = Avalonia.Point;
 using Size = System.Drawing.Size;
@@ -13,13 +14,17 @@ using Size = System.Drawing.Size;
 namespace CDS.ImageDisplay.Display;
 
 /// <summary>
-/// Shows an image, with zoom, display modes, greyscale palettes and mapping between image and
+/// Shows an image, with zoom, pan, display modes, greyscale palettes and mapping between image and
 /// control coordinates.
 /// </summary>
 /// <remarks>
 /// <para>
-/// An image starts fitted to the panel and is refitted when the panel is resized, until
-/// <see cref="Zoom"/> or <see cref="DisplayMode"/> changes that.
+/// An image starts fitted to the panel and is refitted when the panel is resized, until the user
+/// zooms or pans, or <see cref="Zoom"/> or <see cref="DisplayMode"/> changes that.
+/// </para>
+/// <para>
+/// The mouse wheel, two-finger scrolling and pinching on a trackpad zoom about the pointer, and
+/// dragging with the left button pans. <see cref="IsViewLocked"/> turns these off.
 /// </para>
 /// <para>
 /// Image positions use <c>System.Drawing</c> types and are measured from the top-left corner of the
@@ -115,7 +120,7 @@ public partial class BitmapDisplayPanel : Control
     // EffectiveGreyscalePalette, for workers: they cannot read Avalonia properties.
     private volatile GreyscalePalette _palette = GreyscalePalette.ForMode(GreyscalePaletteMode.Standard);
 
-    // The centred mode that a zoom left for Free, to return to when an image of another size
+    // The centred mode that a zoom or pan left for Free, to return to when an image of another size
     // arrives. Null while the mode is the one the app chose.
     private BitmapDisplayMode? _modeToRestore;
 
@@ -132,6 +137,7 @@ public partial class BitmapDisplayPanel : Control
     {
         ClipToBoundsProperty.OverrideDefaultValue<BitmapDisplayPanel>(true);
         AffectsRender<BitmapDisplayPanel>(SmoothWhenReducedProperty, BackgroundProperty);
+        PointerTouchPadGestureMagnifyEvent.AddClassHandler<BitmapDisplayPanel>((panel, e) => panel.OnTouchPadMagnify(e));
     }
 
 
@@ -162,14 +168,23 @@ public partial class BitmapDisplayPanel : Control
     /// within <see cref="ZoomLimits.SnapToZoom1Tolerance"/> of it.
     /// </summary>
     /// <remarks>
-    /// Changing it in a centred display mode switches to <see cref="BitmapDisplayMode.Free"/>. The
-    /// centred mode comes back when the image is cleared or replaced by one of a different size.
+    /// Changing it, or zooming or panning by hand, in a centred display mode switches to
+    /// <see cref="BitmapDisplayMode.Free"/>. The centred mode comes back when the image is cleared or
+    /// replaced by one of a different size.
     /// </remarks>
     /// <exception cref="ArgumentException">The value is not a finite number.</exception>
     public double Zoom
     {
         get => GetValue(ZoomProperty);
-        set => SetValue(ZoomProperty, value);
+
+        set
+        {
+            SetValue(ZoomProperty, value);
+
+            // Setting the zoom already shown raises no property change, but the app has still chosen
+            // exactly this zoom.
+            _unsnappedZoom = null;
+        }
     }
 
 
@@ -192,6 +207,7 @@ public partial class BitmapDisplayPanel : Control
             // Choosing Free when a zoom has already switched to it raises no property change, so
             // OnPropertyChanged cannot see that the app has now chosen it.
             _modeToRestore = null;
+            _unsnappedZoom = null;
             SetValue(DisplayModeProperty, value);
         }
     }
@@ -329,7 +345,7 @@ public partial class BitmapDisplayPanel : Control
     /// <remarks>
     /// <para>
     /// An image of the same size as the previous one keeps the view. One of a different size
-    /// returns to the centred display mode that a change of <see cref="Zoom"/> had left, if any.
+    /// returns to the centred display mode that a zoom or pan had left, if any.
     /// </para>
     /// <para>
     /// On the UI thread this takes effect at once, replacing any image still waiting from another
@@ -504,6 +520,7 @@ public partial class BitmapDisplayPanel : Control
         }
 
         UpdateDisplaySize();
+        Follow(ViewSource);
     }
 
 
@@ -516,6 +533,7 @@ public partial class BitmapDisplayPanel : Control
             _topLevel = null;
         }
 
+        Follow(null);
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -543,6 +561,17 @@ public partial class BitmapDisplayPanel : Control
         {
             UpdateDisplaySize();
         }
+        else if (change.Property == ViewSourceProperty)
+        {
+            if (this.IsAttachedToVisualTree())
+            {
+                Follow(ViewSource);
+            }
+        }
+        else if (change.Property == IsViewLockedProperty)
+        {
+            EndDrag(); // Only ever in progress when this has just become true.
+        }
     }
 
 
@@ -565,12 +594,8 @@ public partial class BitmapDisplayPanel : Control
             return; // PublishView is reporting the view's own zoom.
         }
 
-        if (_view.Mode != BitmapDisplayMode.Free)
-        {
-            _modeToRestore = _view.Mode;
-            _view.Mode = BitmapDisplayMode.Free;
-        }
-
+        LeaveCentredMode();
+        _unsnappedZoom = null;
         _view.Zoom = zoom;
         PublishView();
     }
@@ -584,6 +609,7 @@ public partial class BitmapDisplayPanel : Control
         }
 
         _modeToRestore = null;
+        _unsnappedZoom = null;
         _view.Mode = DisplayMode;
         PublishView();
     }
@@ -596,9 +622,15 @@ public partial class BitmapDisplayPanel : Control
     {
         _renderScaling = _topLevel?.RenderScaling ?? _renderScaling;
 
-        _view.DisplaySize = new Size(
+        var size = new Size(
             (int)Math.Round(Bounds.Width * _renderScaling),
             (int)Math.Round(Bounds.Height * _renderScaling));
+
+        if (_view.DisplaySize != size)
+        {
+            _view.DisplaySize = size;
+            CopyFollowedView();
+        }
 
         PublishView();
     }
@@ -721,6 +753,11 @@ public partial class BitmapDisplayPanel : Control
 
         SetViewImageSize(_buffer.Size);
 
+        if (clearedFirst || previousSize != _view.ImageSize)
+        {
+            CopyFollowedView();
+        }
+
         // The pixels have changed even if the view has not.
         InvalidateVisual();
         PublishView(imageSizeChanged: previousSize != _view.ImageSize);
@@ -737,6 +774,7 @@ public partial class BitmapDisplayPanel : Control
         }
 
         _view.ImageSize = size;
+        _unsnappedZoom = null;
 
         // A zoom set while there was no image was meant for this one, so it is kept.
         if (!previousSize.IsEmpty && _modeToRestore is { } mode)
@@ -767,6 +805,9 @@ public partial class BitmapDisplayPanel : Control
         {
             SetCurrentValue(ZoomProperty, _view.Zoom);
         }
+
+        // Before the events, so that their handlers find both panels matching.
+        ReportViewToFollowers();
 
         if (imageSizeChanged)
         {

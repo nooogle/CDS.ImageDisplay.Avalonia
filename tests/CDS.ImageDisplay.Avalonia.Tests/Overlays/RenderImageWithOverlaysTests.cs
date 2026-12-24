@@ -168,6 +168,25 @@ public class RenderImageWithOverlaysTests
 
 
     [TestMethod]
+    public Task Opacity_AppliesToShapes() => OnHeadlessThread(() =>
+    {
+        var panel = new BitmapDisplayPanel();
+        SetGrey(panel, 20, 20, 0);
+        panel.Overlays.AddRectangle(new RectangleF(-5, -5, 30, 30), fillColor: Color.Lime);
+        panel.Overlays.Opacity = 0;
+
+        using Bitmap hidden = Render(panel);
+        AssertAll(hidden, Color.FromArgb(255, 0, 0, 0));
+
+        panel.Overlays.Opacity = 1;
+
+        using Bitmap shown = Render(panel);
+        AssertAll(shown, Color.FromArgb(255, 0, 255, 0));
+    });
+
+
+
+    [TestMethod]
     public Task Text_HasNoColouredFringes() => OnHeadlessThread(() =>
     {
         var panel = new BitmapDisplayPanel();

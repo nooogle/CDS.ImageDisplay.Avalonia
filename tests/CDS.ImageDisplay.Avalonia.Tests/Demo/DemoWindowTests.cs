@@ -536,6 +536,24 @@ public sealed class DemoWindowTests
 
 
     [TestMethod]
+    public Task OpacitySlider_FadesTheOverlays() => OnWindow(window =>
+    {
+        window.OpacitySlider.Value.Should().Be(1);
+        window.OpacitySlider.IsEnabled.Should().BeTrue();
+        byte[] solid = LeftPanelFrame(window);
+
+        window.OpacitySlider.Value = 0.4;
+
+        window.LeftPanel.Overlays.Opacity.Should().Be(0.4);
+        LeftPanelFrame(window).AsSpan().SequenceEqual(solid).Should().BeFalse();
+
+        window.OverlaySwitch.IsChecked = false;
+        window.OpacitySlider.IsEnabled.Should().BeFalse();
+    });
+
+
+
+    [TestMethod]
     public Task Live_OverlaysFollowTheBall() => OnWindow(window =>
     {
         window.LiveSwitch.IsChecked = true;

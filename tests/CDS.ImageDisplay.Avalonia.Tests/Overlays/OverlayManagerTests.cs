@@ -106,6 +106,52 @@ public sealed class OverlayManagerTests
 
 
     [TestMethod]
+    public Task Opacity_Half_ShowsTheImageThroughShapesAndText() => OnPanel(host =>
+    {
+        OverlayManager overlays = host.Panel.Overlays;
+        overlays.Opacity.Should().Be(1);
+        overlays.AddRectangle(s_fullImage, fillColor: Color.Red);
+        overlays.TextPanel.BackgroundColor = s_blue;
+        overlays.TextPanel.AddText("a");
+
+        overlays.Opacity = 0.5;
+        host.Settle();
+
+        Color shape = host.FramePixel(100, 100);
+        ((int)shape.R).Should().BeInRange(126, 129);
+        host.FramePixel(12, 25).B.Should().BeInRange(126, 129);
+    });
+
+
+    [TestMethod]
+    public Task Opacity_Zero_DrawsNothingAndKeepsShapes() => OnPanel(host =>
+    {
+        OverlayManager overlays = host.Panel.Overlays;
+        overlays.AddRectangle(s_fullImage, fillColor: Color.Red);
+
+        overlays.Opacity = 0;
+        ShouldShow(host, s_black);
+
+        overlays.Opacity = 1;
+        ShouldShow(host, s_red);
+    });
+
+
+    [TestMethod]
+    [DataRow(-0.1)]
+    [DataRow(1.1)]
+    [DataRow(double.NaN)]
+    public Task Opacity_OutOfRange_Throws(double opacity) => OnPanel(host =>
+    {
+        Action set = () => host.Panel.Overlays.Opacity = opacity;
+
+        set.Should().Throw<ArgumentOutOfRangeException>();
+        host.Panel.Overlays.Opacity.Should().Be(1);
+    });
+
+
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public Task Clear_RemovesShapes(bool shapesOnly) => OnPanel(host =>

@@ -34,6 +34,11 @@
                 IsCheckedChanged="OnLiveSwitchChanged" />
       <CheckBox x:Name="OverlaySwitch" Content="Overlays" IsChecked="True"
                 ToolTip.Tip="Show the shapes and text drawn over the left image" />
+      <TextBlock Text="Opacity" Margin="0,0,6,0" />
+      <Slider x:Name="OpacitySlider" Width="120" Minimum="0" Maximum="1" Value="1"
+              SmallChange="0.05" LargeChange="0.25"
+              ToolTip.Tip="Fade the overlays to see the image behind them. A saved image is faded too."
+              IsEnabled="{Binding #OverlaySwitch.IsChecked}" />
       <CheckBox x:Name="HooksSwitch" Content="Paint hooks"
                 ToolTip.Tip="Draw a shadow behind the left image, and a line over it every 100 image pixels" />
       <TextBlock Text="Palette" Margin="0,0,6,0" />

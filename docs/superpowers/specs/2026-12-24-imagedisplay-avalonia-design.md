@@ -145,6 +145,8 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 - A shape with a position or size that is not a finite number is skipped. OpenCV gives these for empty contours.
   (Decided 2026-12-24.)
 - With no image, shapes are not drawn, because they have no position. The text panel still is. (Decided 2026-12-24.)
+- `OverlayManager.Opacity` fades the shapes and the text panel together, so that a user can tell them from the image. Like
+  `Enabled`, it also applies to the exported image. WinForms has no such setting. (Added 2026-12-24.)
 - Each panel owns its overlays through an `Overlays` property, rather than a separate component being attached. **[call]**
 - The individual shape and style classes stay internal in the first release, so there are no user-defined shapes and
   no shapes fixed to the screen. The text panel, which is fixed to the screen, is included.

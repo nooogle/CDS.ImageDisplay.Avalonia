@@ -53,6 +53,7 @@ public partial class MainWindow : Window
 
         // Attached here rather than in the XAML, where the first value would arrive before the panel exists.
         OverlaySwitch.IsCheckedChanged += (_, _) => LeftPanel.Overlays.Enabled = OverlaySwitch.IsChecked == true;
+        OpacitySlider.ValueChanged += (_, e) => LeftPanel.Overlays.Opacity = e.NewValue;
         HooksSwitch.IsCheckedChanged += (_, _) => UsePaintHooks(HooksSwitch.IsChecked == true);
 
         ShowTestImage();

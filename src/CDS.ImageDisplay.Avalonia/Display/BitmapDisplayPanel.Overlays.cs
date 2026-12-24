@@ -33,7 +33,7 @@ public partial class BitmapDisplayPanel
     /// multiplied by <see cref="MapImageToDisplayScaleFactor"/>, while line widths, crosshairs and text keep
     /// their sizes, which are here in image pixels. <see cref="Background"/>,
     /// <see cref="OverlayManager.TextPanel"/> and the paint hooks are left out, and so are the shapes if
-    /// <see cref="OverlayManager.Enabled"/> is false. While a <see cref="OverlayManager.BeginUpdate"/> scope
+    /// <see cref="OverlayManager.Enabled"/> is false. <see cref="OverlayManager.Opacity"/> applies. While a <see cref="OverlayManager.BeginUpdate"/> scope
     /// is open, the shapes are those from before it.
     /// </para>
     /// <para>

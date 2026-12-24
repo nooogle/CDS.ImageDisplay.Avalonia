@@ -107,7 +107,8 @@ public static class Inspection
   except for `Rect`, `Rect2f` and the position of text, which already start at a corner.
 - Positions and sizes are in image pixels and follow the zoom. Line widths, crosshair arms and gaps, and
   font sizes are in Avalonia's device-independent units and do not.
-- `Overlays.Enabled = false` hides them without clearing them.
+- `Overlays.Enabled = false` hides them without clearing them, and `Overlays.Opacity`, from 0 to 1, fades them
+  to show the image behind. Both also apply to a saved image.
 
 `DashStyle` and `FontStyle` have the same names as types in `Avalonia.Media`. In a file that imports both
 namespaces, say which you mean:

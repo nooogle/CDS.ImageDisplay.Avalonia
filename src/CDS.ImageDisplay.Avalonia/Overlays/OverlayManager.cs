@@ -58,6 +58,7 @@ public sealed class OverlayManager
     private int _updateDepth;
 
     private volatile bool _enabled = true;
+    private double _opacity = 1; // A double cannot be volatile, so use Volatile to read and write it.
 
 
     /// <summary>
@@ -85,6 +86,31 @@ public sealed class OverlayManager
         set
         {
             _enabled = value;
+            _requestRepaint();
+        }
+    }
+
+
+    /// <summary>
+    /// How solid the overlays are, from 0 (invisible) to 1 (as added), for example to see the image behind them.
+    /// It applies to the shapes and the <see cref="TextPanel"/>, on top of any transparency in their own colours.
+    /// Each is faded on its own, so where shapes overlap, the lower one shows through. Defaults to 1.
+    /// <see cref="BeginUpdate"/> does not delay this.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 1.</exception>
+    public double Opacity
+    {
+        get => Volatile.Read(ref _opacity);
+
+        set
+        {
+            // Written so that NaN is refused too.
+            if (value is not (>= 0 and <= 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The opacity must be between 0 and 1.");
+            }
+
+            Volatile.Write(ref _opacity, value);
             _requestRepaint();
         }
     }
@@ -428,8 +454,11 @@ public sealed class OverlayManager
             text = TextPanel.GetContent();
         }
 
-        if (mapping is { } imageMapping) { DrawAll(shapes, context, imageMapping); }
-        TextPanel.Draw(context, panelWidth, text);
+        using (context.PushOpacity(Opacity))
+        {
+            if (mapping is { } imageMapping) { DrawAll(shapes, context, imageMapping); }
+            TextPanel.Draw(context, panelWidth, text);
+        }
     }
 
 
@@ -444,7 +473,10 @@ public sealed class OverlayManager
         OverlayShape[] shapes;
         lock (Gate) { shapes = GetShapes(); }
 
-        DrawAll(shapes, context, mapping);
+        using (context.PushOpacity(Opacity))
+        {
+            DrawAll(shapes, context, mapping);
+        }
     }
 
 

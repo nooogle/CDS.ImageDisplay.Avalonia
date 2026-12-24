@@ -19,6 +19,7 @@ namespace CDS.ImageDisplay.Display;
 ///     y: targetDisplayCentre.Y - (targetImageCentre.Y * zoom)
 ///     width: imageSize.Width* zoom
 ///     height: imageSize.Height* zoom
+/// At a zoom of 1, x and y are rounded to whole pixels.
 /// </para>
 /// <para>
 /// Display units are physical screen pixels, not device-independent units, so at a zoom of 1 one
@@ -296,15 +297,35 @@ internal sealed class VirtualDisplay
     {
         SizeOfHalfDisplayPixel = new SizeF(zoom / 2, zoom / 2);
 
-        PaintRect = AnythingToDisplay
-            ? new RectangleF(
-                x: targetDisplayCentre.X - (targetImageCentre.X * zoom),
-                y: targetDisplayCentre.Y - (targetImageCentre.Y * zoom),
-                width: imageSize.Width * zoom,
-                height: imageSize.Height * zoom)
-            : (RectangleF)Rectangle.Empty;
+        if (!AnythingToDisplay)
+        {
+            PaintRect = RectangleF.Empty;
+            return;
+        }
+
+        float x = targetDisplayCentre.X - (targetImageCentre.X * zoom);
+        float y = targetDisplayCentre.Y - (targetImageCentre.Y * zoom);
+
+        // At a zoom of 1 the image sits on whole screen pixels. Centring often puts it half a pixel
+        // off, where its edges blend with the background and drawing can drop a row or column. It is
+        // done here, not when drawing, so that the coordinate mapping matches what is on screen.
+        // The target centres stay unrounded, otherwise small pans would drift or be lost.
+        if (zoom == 1.0f)
+        {
+            x = RoundHalfUp(x);
+            y = RoundHalfUp(y);
+        }
+
+        PaintRect = new RectangleF(x, y, imageSize.Width * zoom, imageSize.Height * zoom);
     }
 
+
+    /// <summary>
+    /// Rounds to the nearest whole number, with halves always going up. The other ways of rounding
+    /// halves change direction at zero or between odd and even numbers, so a pan by whole pixels
+    /// could move the image by one pixel too many or too few.
+    /// </summary>
+    private static float RoundHalfUp(float value) => MathF.Floor(value + 0.5f);
 
 
     /// <summary>

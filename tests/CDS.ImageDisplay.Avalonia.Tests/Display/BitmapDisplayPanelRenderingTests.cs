@@ -68,13 +68,17 @@ public sealed class BitmapDisplayPanelRenderingTests
         host.Settle();
 
         double left = host.Panel.PaintRect.X * scale;
-        (left - Math.Floor(left)).Should().BeApproximately(0.5, 0.001, "the test needs a half-pixel offset");
+        double top = host.Panel.PaintRect.Y * scale;
         int centre = (int)Math.Round(panelSize * scale / 2);
         int[] columns = [.. Enumerable.Range((int)left - 2, width + 5).Where(x => IsImage(host.FramePixel(x, centre)))];
-        int[] rows = [.. Enumerable.Range((int)(host.Panel.PaintRect.Y * scale) - 2, height + 5).Where(y => IsImage(host.FramePixel(centre, y)))];
+        int[] rows = [.. Enumerable.Range((int)top - 2, height + 5).Where(y => IsImage(host.FramePixel(centre, y)))];
 
         columns.Should().HaveCount(width);
         rows.Should().HaveCount(height);
+        left.Should().BeApproximately(columns[0], 0.001, "PaintRect says where the image is drawn");
+        top.Should().BeApproximately(rows[0], 0.001);
+        (host.Panel.PaintRect.Right * scale).Should().BeApproximately(columns[^1] + 1, 0.001);
+        (host.Panel.PaintRect.Bottom * scale).Should().BeApproximately(rows[^1] + 1, 0.001);
 
         for (int y = 0; y < height; y++)
         {
@@ -87,6 +91,42 @@ public sealed class BitmapDisplayPanelRenderingTests
 
         // Anything blended with the red background is neither black nor white.
         static bool IsImage(Color pixel) => pixel.R == pixel.G && pixel.G == pixel.B;
+    });
+
+
+    [TestMethod]
+    [DataRow(121, 1.0)]
+    [DataRow(123, 1.5)]
+    public Task ActualSize_CentredOnHalfAPixel_MappingAgreesWithTheFrame(int panelSize, double scale) => OnHeadlessThread(() =>
+    {
+        const int width = 60;
+        const int height = 40;
+        using var host = new PanelHost(panelSize, panelSize, scale);
+        host.Panel.DisplayMode = BitmapDisplayMode.ActualSizeCentred;
+        SetCheckerboard(host.Panel, width, height);
+        host.Settle();
+
+        int left = (int)Math.Round(host.Panel.PaintRect.X * scale, MidpointRounding.AwayFromZero);
+        int top = (int)Math.Round(host.Panel.PaintRect.Y * scale, MidpointRounding.AwayFromZero);
+        int wrong = 0;
+
+        // One pixel in from the edges, so that every pixel read belongs to the image.
+        for (int y = top + 1; y < top + height - 1; y++)
+        {
+            for (int x = left + 1; x < left + width - 1; x++)
+            {
+                System.Drawing.PointF image = host.Panel.MapDisplayToImage(new Point((x + 0.5) / scale, (y + 0.5) / scale));
+
+                // The pointer is at the middle of a drawn pixel, so it must map to the middle of an
+                // image pixel, and that pixel must be the one drawn there. Neighbours in a row or
+                // column differ in colour.
+                bool isMiddle = Math.Abs(image.X - Math.Floor(image.X) - 0.5) < 0.01 && Math.Abs(image.Y - Math.Floor(image.Y) - 0.5) < 0.01;
+                byte level = CheckerboardLevel((int)Math.Floor(image.X), (int)Math.Floor(image.Y));
+                if (!isMiddle || host.FramePixel(x, y).R != level) { wrong++; }
+            }
+        }
+
+        wrong.Should().Be(0);
     });
 
 

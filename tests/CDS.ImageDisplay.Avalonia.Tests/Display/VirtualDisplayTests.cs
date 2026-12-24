@@ -850,4 +850,41 @@ public sealed class VirtualDisplayTests
             virtualDisplay.AnythingToDisplay,
         };
     }
+
+
+    [TestMethod]
+    public void PaintRect_AtZoom1PannedByWholePixelsAcrossZero_MovesByTheSameAmount()
+    {
+        // An odd-sized image has its centre on half a pixel, so every position needs rounding.
+        var display = new VirtualDisplay((_, _) => { }) { ImageSize = new Size(5, 5), DisplaySize = new Size(100, 100), Mode = BitmapDisplayMode.Free };
+        display.Zoom = 1f;
+
+        float[] lefts = [.. Enumerable.Range(-6, 13).Select(x =>
+        {
+            display.TargetDisplayCentre = new PointF(x, x);
+            display.PaintRect.Y.Should().Be(display.PaintRect.X);
+            return display.PaintRect.X;
+        })];
+
+        lefts.Should().OnlyContain(left => left == MathF.Floor(left));
+        lefts.Zip(lefts.Skip(1), (left, next) => next - left).Should().OnlyContain(step => step == 1);
+    }
+
+
+    [TestMethod]
+    public void PaintRect_AtZoom1PannedByHalfPixels_DoesNotDrift()
+    {
+        var display = new VirtualDisplay((_, _) => { }) { ImageSize = new Size(5, 5), DisplaySize = new Size(100, 100), Mode = BitmapDisplayMode.Free };
+        display.Zoom = 1f;
+        display.TargetDisplayCentre = new PointF(50, 50);
+        float start = display.PaintRect.X;
+
+        for (int i = 0; i < 20; i++)
+        {
+            PointF centre = display.TargetDisplayCentre;
+            display.TargetDisplayCentre = new PointF(centre.X + 0.5f, centre.Y);
+        }
+
+        display.PaintRect.X.Should().Be(start + 10);
+    }
 }

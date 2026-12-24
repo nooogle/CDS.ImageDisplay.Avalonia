@@ -50,29 +50,8 @@ public partial class BitmapDisplayPanel
 
         using (context.PushRenderOptions(options))
         {
-            context.DrawImage(bitmap, GetDrawingRect());
+            context.DrawImage(bitmap, PaintRect);
         }
-    }
-
-
-    /// <summary>
-    /// The <see cref="PaintRect"/>, moved to the nearest whole physical pixel at a zoom of 1.
-    /// </summary>
-    /// <remarks>
-    /// Centring often leaves the image half a pixel off the screen's grid. Drawn there, its edges
-    /// blend with the background and rounding can drop a row or column of the image.
-    /// </remarks>
-    private Rect GetDrawingRect()
-    {
-        System.Drawing.RectangleF rect = _view.PaintRect;
-
-        if (_view.Zoom == 1)
-        {
-            rect.X = MathF.Floor(rect.X + 0.5f);
-            rect.Y = MathF.Floor(rect.Y + 0.5f);
-        }
-
-        return ToPanel(rect);
     }
 
 

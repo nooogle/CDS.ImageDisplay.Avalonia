@@ -61,6 +61,8 @@ The spec was silent or loose on these points; Task 1 adds them to it. **[differs
 - A drag that stays beside the image draws nothing and keeps the old selection.
 - `PublishView` gives the tools the image size before it sets the properties, not after.
 - When the app takes its `Focusable` value away, the mode decides again.
+- With a scale factor, a selection can reach a few pixels past the full-size image. This is documented, not fixed; a
+  setting for the full size is in the spec's "Later" list.
 
 ## Who gets each gesture
 

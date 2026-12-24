@@ -93,7 +93,8 @@ public sealed class PointsTool : SelectionTool
     /// </para>
     /// <para>
     /// Positions are those of the panel's mapping methods, so
-    /// <see cref="BitmapDisplayPanel.MapImageToDisplayScaleFactor"/> applies to them.
+    /// <see cref="BitmapDisplayPanel.MapImageToDisplayScaleFactor"/> applies to them. When that is not 1, a point
+    /// can be slightly past the image that the positions refer to, so check it before reading a pixel there.
     /// </para>
     /// <para>
     /// The source of a two-way binding receives the copy, so its type must be <see cref="IReadOnlyList{T}"/>.

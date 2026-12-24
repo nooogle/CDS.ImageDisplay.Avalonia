@@ -376,6 +376,12 @@ public partial class BitmapDisplayPanel : Control
     /// together, set this first if it gets smaller, and the image first if this gets larger. Otherwise part of a
     /// selection may be lost in between.
     /// </para>
+    /// <para>
+    /// The tools take the size of the other image to be the displayed size divided by this, rounded. If the
+    /// displayed size was itself rounded up, that is slightly too large, so a selection can reach a few pixels past
+    /// the other image. For example, an image 103 wide displayed 52 wide at 0.5 is taken to be 104 wide. Clip
+    /// a selection to the other image before reading its pixels.
+    /// </para>
     /// </remarks>
     public float MapImageToDisplayScaleFactor
     {

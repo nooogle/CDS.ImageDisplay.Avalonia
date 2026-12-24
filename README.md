@@ -234,6 +234,24 @@ using CDS.ImageDisplay.Selection;
 ImagePanel.RegionTool.Bind(RegionTool.RegionProperty, new Binding("Region") { Source = viewModel });
 ```
 
+### Selecting on a reduced copy of an image
+
+To show a reduced copy but select in the full-size image, set `MapImageToDisplayScaleFactor`, for example to 0.5 for
+a half-size copy. If the copy's size was rounded up, a selection can then reach a few pixels past the full-size
+image, so clip a region before cropping:
+
+```csharp
+var wholeImage = new System.Drawing.Rectangle(0, 0, fullImage.Width, fullImage.Height);
+var toCrop = System.Drawing.Rectangle.Intersect(region, wholeImage);
+
+if (toCrop.Width > 0 && toCrop.Height > 0)
+{
+    using var crop = new Mat(fullImage, toCrop.ToOpenCvRect());
+}
+```
+
+Check points and the ends of a line in the same way before reading the pixels under them.
+
 ### Passing positions to OpenCV
 
 A region is in whole pixels, so `ToOpenCvRect` is all it needs. Points and the ends of a line can be anywhere in a

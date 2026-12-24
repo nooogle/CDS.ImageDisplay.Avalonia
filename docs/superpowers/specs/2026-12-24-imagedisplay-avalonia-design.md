@@ -276,6 +276,10 @@ Where this document is silent, the WinForms code decides:
 - 16-bit and floating-point images. Avalonia draws these with its own brightness scaling (float 0.5 appeared as 186, not
   128), so the library must define the range itself.
 
+- A setting for the size of the full image when `MapImageToDisplayScaleFactor` is used. For now the tools work it out by
+  division, which can be a few pixels too large, so apps must clip a selection before reading pixels. (Decided
+  2026-12-24.)
+
 ## Related work, designed separately
 
 - **`CDS.OpenCvSharp5Playground`:** new repo; the four-slot Playground app. It includes the settings grid.

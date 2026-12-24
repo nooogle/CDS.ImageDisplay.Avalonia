@@ -92,7 +92,8 @@ public sealed class RegionTool : SelectionTool
     /// <para>
     /// Positions are those of the panel's mapping methods, so
     /// <see cref="BitmapDisplayPanel.MapImageToDisplayScaleFactor"/> applies to them, and to the size that the
-    /// region is clipped to.
+    /// region is clipped to. When that is not 1, the region can reach slightly past the image that the positions
+    /// refer to, so clip it to that image before cropping.
     /// </para>
     /// <para>
     /// The source of a two-way binding receives the clipped region only if that differs from the region the tool

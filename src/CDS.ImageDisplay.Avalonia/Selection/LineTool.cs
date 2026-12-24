@@ -84,7 +84,8 @@ public sealed class LineTool : SelectionTool
     /// <para>
     /// Positions are those of the panel's mapping methods, so
     /// <see cref="BitmapDisplayPanel.MapImageToDisplayScaleFactor"/> applies to them, and to the size that the
-    /// ends are limited to.
+    /// ends are limited to. When that is not 1, an end can be slightly past the image that the positions refer to,
+    /// so check it before reading a pixel there.
     /// </para>
     /// <para>
     /// The source of a two-way binding receives the limited line only if that differs from the line the tool

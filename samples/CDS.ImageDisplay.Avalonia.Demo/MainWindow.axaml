@@ -56,9 +56,9 @@
                     ItemsSource="{x:Static demo:Choices.DisplayModes}"
                     SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
                     SelectedValue="{Binding #LeftPanel.DisplayMode, Mode=TwoWay}" />
-          <TextBlock x:Name="OriginalTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="OriginalTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
         </DockPanel>
-        <display:BitmapDisplayPanel x:Name="LeftPanel" />
+        <display:BitmapDisplayPanel x:Name="LeftPanel" GreyscalePaletteMode="Fire" />
       </DockPanel>
 
       <DockPanel Grid.Column="1">
@@ -69,7 +69,14 @@
                     ItemsSource="{x:Static demo:Choices.DisplayModes}"
                     SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
                     SelectedValue="{Binding #RightPanel.DisplayMode, Mode=TwoWay}" />
-          <TextBlock Text="Canny edges (8-bit grey)" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Filter" VerticalAlignment="Center" />
+            <ComboBox x:Name="FilterChoice" Width="200"
+                      ItemsSource="{x:Static demo:Choices.Filters}"
+                      SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
+                      SelectedIndex="0"
+                      SelectionChanged="OnFilterChanged" />
+          </StackPanel>
         </DockPanel>
         <display:BitmapDisplayPanel x:Name="RightPanel"
                                     GreyscalePaletteMode="{Binding #LeftPanel.GreyscalePaletteMode}"

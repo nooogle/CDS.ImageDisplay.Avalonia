@@ -65,25 +65,6 @@ internal static class DemoImages
     }
 
 
-    /// <summary>
-    /// Finds the edges in a grey or BGR image.
-    /// </summary>
-    /// <param name="image">The image to search.</param>
-    /// <param name="edges">Replaced by an 8-bit grey image: 255 on an edge, otherwise 0.</param>
-    public static void FindEdges(Mat image, Mat edges)
-    {
-        if (image.Channels() == 1)
-        {
-            Cv2.Canny(image, edges, 50, 150);
-            return;
-        }
-
-        using var grey = new Mat();
-        Cv2.CvtColor(image, grey, ColorConversionCodes.BGR2GRAY);
-        Cv2.Canny(grey, edges, 50, 150);
-    }
-
-
     private static Mat CreateGradient(int width, int height)
     {
         var image = new Mat(height, width, MatType.CV_8UC3);

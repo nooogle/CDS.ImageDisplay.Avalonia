@@ -87,8 +87,9 @@ headless ones leave out only `highgui`, OpenCV's own windows, which an Avalonia 
 dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 ```
 
-It shows an image beside its Canny edges, with controls for the panel's features and a live mode fed from
-a worker thread.
+It shows an image beside a filtered copy, with controls for the panel's features and a live mode fed from a
+worker thread. Images that are not 8-bit, such as 16-bit and floating-point TIFFs, are stretched to 8 bits by
+the demo; the libraries do not do that.
 
 ## Building
 

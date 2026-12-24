@@ -24,6 +24,16 @@ public static class Choices
     ];
 
 
+    /// <summary>Every filter for the right panel.</summary>
+    public static IReadOnlyList<Choice> Filters { get; } =
+    [
+        new("Distance from edges", ImageFilter.DistanceFromEdges),
+        new("Edge strength", ImageFilter.EdgeStrength),
+        new("Grey", ImageFilter.Grey),
+        new("Canny edges", ImageFilter.CannyEdges),
+    ];
+
+
     /// <summary>Every built-in palette. Custom is left out because the demo does not define one.</summary>
     public static IReadOnlyList<Choice> Palettes { get; } =
     [

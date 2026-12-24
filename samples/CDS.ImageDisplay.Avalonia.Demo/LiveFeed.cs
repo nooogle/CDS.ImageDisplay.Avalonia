@@ -4,7 +4,7 @@ using OpenCvSharp;
 namespace CDS.ImageDisplay.Demo;
 
 /// <summary>
-/// Stands in for a camera: makes frames, and finds their edges, on a worker thread until disposed.
+/// Stands in for a camera: makes and filters frames on a worker thread until stopped.
 /// </summary>
 internal sealed class LiveFeed : IDisposable
 {
@@ -15,17 +15,24 @@ internal sealed class LiveFeed : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Thread _thread;
 
+    // Used by the worker thread only, until it has finished.
+    private readonly Mat _frame = new();
+
+    private volatile ImageFilter _filter;
+
 
     /// <summary>
     /// Starts making frames.
     /// </summary>
+    /// <param name="filter">The first value of <see cref="Filter"/>.</param>
     /// <param name="show">
-    /// Called on the worker thread with each frame and its edges, which are reused afterwards. It
+    /// Called on the worker thread with each frame and its filtered copy, which are reused afterwards. It
     /// must not wait for the thread that disposes this.
     /// </param>
     /// <param name="failed">Called on the worker thread if an error has ended the feed.</param>
-    public LiveFeed(Action<Mat, Mat> show, Action<Exception> failed)
+    public LiveFeed(ImageFilter filter, Action<Mat, Mat> show, Action<Exception> failed)
     {
+        _filter = filter;
         _show = show;
         _failed = failed;
         _thread = new Thread(Run) { Name = "Live feed", IsBackground = true };
@@ -37,14 +44,34 @@ internal sealed class LiveFeed : IDisposable
     public bool IsRunning => _thread.IsAlive;
 
 
+    /// <summary>The filter, from the next frame on.</summary>
+    public ImageFilter Filter
+    {
+        get => _filter;
+        set => _filter = value;
+    }
+
+
     /// <summary>
     /// Stops the worker thread and waits for it to finish, so that no more frames arrive.
     /// </summary>
-    public void Dispose()
+    /// <returns>The last frame, which is empty only if the feed failed. It belongs to this, so clone it to keep it.</returns>
+    public Mat Stop()
     {
         _stop.Cancel();
         _thread.Join();
+        return _frame;
+    }
+
+
+    /// <summary>
+    /// Stops the worker thread, if it is still running, and frees the frames.
+    /// </summary>
+    public void Dispose()
+    {
+        Stop();
         _stop.Dispose();
+        _frame.Dispose();
     }
 
 
@@ -65,16 +92,16 @@ internal sealed class LiveFeed : IDisposable
     private void MakeFrames(CancellationToken stop)
     {
         using Mat background = DemoImages.CreateLiveBackground();
-        using var frame = new Mat();
-        using var edges = new Mat();
+        using var filtered = new Mat();
         var clock = Stopwatch.StartNew();
 
-        for (int number = 0; !stop.IsCancellationRequested; number++)
+        // The first frame is always made, so there is something to show even if stopped at once.
+        for (int number = 0; number == 0 || !stop.IsCancellationRequested; number++)
         {
             TimeSpan start = clock.Elapsed;
-            DemoImages.DrawLiveFrame(frame, background, number, start);
-            DemoImages.FindEdges(frame, edges);
-            _show(frame, edges);
+            DemoImages.DrawLiveFrame(_frame, background, number, start);
+            ImageFilters.Apply(_frame, _filter, filtered, steadyScale: true);
+            _show(_frame, filtered);
 
             TimeSpan spare = s_frameInterval - (clock.Elapsed - start);
 

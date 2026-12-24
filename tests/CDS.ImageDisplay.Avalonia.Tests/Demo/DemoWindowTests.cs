@@ -103,7 +103,7 @@ public sealed class DemoWindowTests
         window.StatusText.Text.Should().NotBe(before).And.EndWith("Zoom 200%");
 
         window.MouseMove(CentreOf(window.RightPanel, window));
-        window.StatusText.Text.Should().StartWith("Edges").And.Contain("Grey ");
+        window.StatusText.Text.Should().StartWith("Distance from edges").And.Contain("Grey ");
 
         window.MouseMove(new Point(1, 1));
         window.StatusText.Text.Should().StartWith("Move the pointer");
@@ -176,7 +176,7 @@ public sealed class DemoWindowTests
         window.RightPanel.ImageSize.Should().Be(new Size(30, 20));
         window.LeftPanel.TryGetPixel(5, 5, out PixelValue value).Should().BeTrue();
         value.Should().Be(new PixelValue(PixelFormat.Gray8, 77, 77, 77, 255));
-        window.PaletteHint.Text.Should().StartWith("Palettes apply to both images");
+        window.PaletteHint.Text.Should().Contain("both panels");
     });
 
 
@@ -193,6 +193,175 @@ public sealed class DemoWindowTests
         window.ErrorText.Text.Should().Contain("bad.png").And.Contain(cannotOpen ? "no permission" : "not an image");
         window.LeftPanel.ImageSize.Should().Be(s_testImageSize);
         window.OpenButton.IsEnabled.Should().BeTrue();
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_EightBitGrey_IsUntouched() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_8UC1, 10, 77, 200));
+
+        ShouldShowGrey(window, 10, 77, 200);
+        window.OriginalTitle.Text.Should().Contain("(8-bit grey)");
+        window.PaletteHint.Text.Should().Contain("both panels");
+        StatusOverLeftPanel(window).Should().Contain("Grey 77").And.NotContain("stretched");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_EightBitColour_IsUntouched() => OnWindow(async window =>
+    {
+        using var image = new Mat(2, 3, MatType.CV_8UC3, new Scalar(10, 20, 200));
+
+        await OpenTiffAsync(window, Encode(image));
+
+        LeftPixel(window, 1).Should().Be(new PixelValue(PixelFormat.Bgr24, 10, 20, 200, 255));
+        window.OriginalTitle.Text.Should().Contain("(8-bit colour)");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_TwelveBitsInSixteen_AreStretched_AndTheUserIsTold() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_16UC1, 0, 1000, 4095));
+
+        ShouldShowGrey(window, 0, 62, 255);
+        window.OriginalTitle.Text.Should().Contain("16-bit grey, range 0 to 4095 shown as 0 to 255");
+        StatusOverLeftPanel(window).Should().Contain("Grey 62 (stretched to 8 bits)");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_Float_IsStretched() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_32FC1, 0, 0.25, 1));
+
+        ShouldShowGrey(window, 0, 64, 255);
+        window.OriginalTitle.Text.Should().Contain("32-bit float grey, range 0 to 1 shown as 0 to 255");
+    });
+
+
+    [TestMethod]
+    [DataRow(double.NaN, 0)]
+    [DataRow(double.PositiveInfinity, 255)]
+    [DataRow(double.NegativeInfinity, 0)]
+    public Task OpenFile_FloatThatIsNotFinite_DoesNotAffectTheRange(double odd, int shown) => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_32FC1, 2, odd, 3, 4));
+
+        ShouldShowGrey(window, 0, shown, 128, 255);
+        window.OriginalTitle.Text.Should().Contain("range 2 to 4");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_FloatWithNoFiniteValue_IsBlack() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_32FC1, double.NaN, double.NaN));
+
+        ShouldShowGrey(window, 0, 0);
+        window.OriginalTitle.Text.Should().Contain("no finite values");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_ConstantSixteenBit_IsMidGrey() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_16UC1, 1000, 1000, 1000));
+
+        ShouldShowGrey(window, 128, 128, 128);
+        window.OriginalTitle.Text.Should().Contain("every value 1000 shown as 128");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_SixteenBitColour_UsesOneRangeForAllChannels() => OnWindow(async window =>
+    {
+        using var image = new Mat(2, 3, MatType.CV_16UC3, new Scalar(0, 1000, 4000));
+
+        await OpenTiffAsync(window, Encode(image));
+
+        LeftPixel(window, 1).Should().Be(new PixelValue(PixelFormat.Bgr24, 0, 64, 255, 255));
+        window.OriginalTitle.Text.Should().Contain("16-bit colour, range 0 to 4000");
+    });
+
+
+    [TestMethod]
+    public Task OpenFile_FloatWithAlpha_IgnoresTheAlpha() => OnWindow(async window =>
+    {
+        using var image = new Mat(2, 3, MatType.CV_32FC4, new Scalar(0, 1, 4, 100));
+
+        await OpenTiffAsync(window, Encode(image));
+
+        LeftPixel(window, 1).Should().Be(new PixelValue(PixelFormat.Bgr24, 0, 64, 255, 255));
+    });
+
+
+    [TestMethod]
+    public void ImageFileType_IncludesTiff()
+    {
+        MainWindow.ImageFileType.Patterns.Should().Contain(["*.tif", "*.tiff"]);
+        MainWindow.ImageFileType.AppleUniformTypeIdentifiers.Should().Contain("public.tiff");
+        MainWindow.ImageFileType.MimeTypes.Should().Contain("image/tiff");
+    }
+
+
+    [TestMethod]
+    public Task FilterChoice_UpdatesAStill_AndKeepsTheView() => OnWindow(window =>
+    {
+        window.FollowSwitch.IsChecked = false;
+        window.RightPanel.Zoom = 3;
+        Rect view = window.RightPanel.PaintRect;
+        LevelsInRow(window.RightPanel).Should().BeGreaterThan(2);
+
+        window.FilterChoice.SelectedValue = ImageFilter.CannyEdges;
+
+        LevelsInRow(window.RightPanel).Should().Be(2);
+        window.PaletteHint.Text.Should().Contain("black or white");
+        window.RightPanel.PaintRect.Should().Be(view);
+        window.RightPanel.DisplayMode.Should().Be(BitmapDisplayMode.Free);
+
+        window.FilterChoice.SelectedValue = ImageFilter.Grey;
+
+        LevelsInRow(window.RightPanel).Should().BeGreaterThan(2);
+        window.PaletteHint.Text.Should().NotContain("black or white");
+        window.RightPanel.PaintRect.Should().Be(view);
+    });
+
+
+    [TestMethod]
+    public Task FilterChoice_UpdatesALiveFeed_ThenItsLastFrame() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        LiveFeed feed = window.LiveFeed!;
+        RunUntil(() => window.RightPanel.ImageSize == s_liveSize && LevelsInRow(window.RightPanel) > 2);
+        window.LeftPanel.Zoom = 3;
+        Rect view = window.RightPanel.PaintRect;
+
+        window.FilterChoice.SelectedValue = ImageFilter.CannyEdges;
+        RunUntil(() => LevelsInRow(window.RightPanel) == 2);
+        window.LiveFeed.Should().BeSameAs(feed);
+
+        window.LiveSwitch.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+        window.FilterChoice.SelectedValue = ImageFilter.Grey;
+
+        window.RightPanel.ImageSize.Should().Be(s_liveSize);
+        LevelsInRow(window.RightPanel).Should().BeGreaterThan(2);
+        window.RightPanel.PaintRect.Should().Be(view);
+    });
+
+
+    [TestMethod]
+    public Task Live_SwitchedOffAtOnce_StillShowsAFrame() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        window.LiveSwitch.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+
+        window.LeftPanel.ImageSize.Should().Be(s_liveSize);
+        window.FilterChoice.SelectedValue = ImageFilter.CannyEdges;
+        LevelsInRow(window.RightPanel).Should().Be(2);
     });
 
 
@@ -262,4 +431,65 @@ public sealed class DemoWindowTests
             panel.TryGetPixel(x, panel.ImageSize.Height / 2, out PixelValue value);
             return value;
         })];
+
+
+    /// <summary>
+    /// Makes a grey TIFF file, two rows high, with these values in each row.
+    /// </summary>
+    private static byte[] Tiff(MatType type, params double[] values)
+    {
+        using var wide = new Mat(2, values.Length, MatType.CV_64FC1);
+
+        for (int x = 0; x < values.Length; x++)
+        {
+            wide.Set(0, x, values[x]);
+            wide.Set(1, x, values[x]);
+        }
+
+        using var image = new Mat();
+        wide.ConvertTo(image, type);
+        return Encode(image);
+    }
+
+
+    private static byte[] Encode(Mat image)
+    {
+        Cv2.ImEncode(".tiff", image, out byte[] file);
+        return file;
+    }
+
+
+    private static async Task OpenTiffAsync(MainWindow window, byte[] file)
+    {
+        await window.OpenFileAsync("test.tif", () => Task.FromResult<Stream>(new MemoryStream(file)));
+        window.ErrorBar.IsVisible.Should().BeFalse(window.ErrorText.Text);
+    }
+
+
+    private static PixelValue LeftPixel(MainWindow window, int x)
+    {
+        window.LeftPanel.TryGetPixel(x, 1, out PixelValue value).Should().BeTrue();
+        return value;
+    }
+
+
+    private static void ShouldShowGrey(MainWindow window, params int[] expected)
+    {
+        window.LeftPanel.ImageSize.Should().Be(new Size(expected.Length, 2));
+        Enumerable.Range(0, expected.Length).Select(x => LeftPixel(window, x)).Should()
+            .Equal(expected.Select(level => new PixelValue(PixelFormat.Gray8, (byte)level, (byte)level, (byte)level, 255)));
+    }
+
+
+    /// <summary>
+    /// Reads the status line with the pointer in the middle of the left panel's image.
+    /// </summary>
+    private static string StatusOverLeftPanel(MainWindow window)
+    {
+        window.MouseMove(CentreOf(window.LeftPanel, window));
+        return window.StatusText.Text!;
+    }
+
+
+    private static int LevelsInRow(BitmapDisplayPanel panel) => SampleRow(panel).Distinct().Count();
 }

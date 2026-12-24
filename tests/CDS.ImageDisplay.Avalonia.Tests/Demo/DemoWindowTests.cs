@@ -552,7 +552,6 @@ public sealed class DemoWindowTests
     });
 
 
-
     [TestMethod]
     public Task Live_OverlaysFollowTheBall() => OnWindow(window =>
     {

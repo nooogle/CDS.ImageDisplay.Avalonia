@@ -94,8 +94,8 @@ public sealed class OverlayManager
     /// <summary>
     /// How solid the overlays are, from 0 (invisible) to 1 (as added), for example to see the image behind them.
     /// It applies to the shapes and the <see cref="TextPanel"/>, on top of any transparency in their own colours.
-    /// Each is faded on its own, so where shapes overlap, the lower one shows through. Defaults to 1.
-    /// <see cref="BeginUpdate"/> does not delay this.
+    /// Each part is faded on its own, so a lower shape, or a shape's fill under its outline, shows through.
+    /// Defaults to 1. <see cref="BeginUpdate"/> does not delay this.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 1.</exception>
     public double Opacity

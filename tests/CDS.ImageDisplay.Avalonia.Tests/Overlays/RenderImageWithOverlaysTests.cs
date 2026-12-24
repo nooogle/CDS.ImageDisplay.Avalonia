@@ -185,7 +185,6 @@ public class RenderImageWithOverlaysTests
     });
 
 
-
     [TestMethod]
     public Task Text_HasNoColouredFringes() => OnHeadlessThread(() =>
     {

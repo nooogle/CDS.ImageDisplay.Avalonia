@@ -150,7 +150,6 @@ public sealed class OverlayManagerTests
     });
 
 
-
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]

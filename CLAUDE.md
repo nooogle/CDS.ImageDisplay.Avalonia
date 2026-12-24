@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+Avalonia image display panel, and a bridge for OpenCvSharp5. `README.md` covers use;
+`docs/superpowers/specs/` holds the design, which is the authority on intended behaviour.
+
+## Commands
+
+On Jon's Mac, .NET 11 is found first and `global.json` rejects it. Every shell that runs `dotnet` needs:
+
+```bash
+export PATH="/opt/homebrew/opt/dotnet@10/bin:$PATH" DOTNET_ROOT="/opt/homebrew/opt/dotnet@10/libexec"
+```
+
+```bash
+dotnet build -c Release          # Warnings are errors in Release only
+dotnet test --project tests/CDS.ImageDisplay.Avalonia.Tests --filter "FullyQualifiedName~ViewTests"
+dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
+```
+
+## Layout
+
+- `src/CDS.ImageDisplay.Avalonia/Display/`: the control. Must not reference OpenCvSharp.
+  - `VirtualDisplay`: zoom and pan maths, in physical pixels. No Avalonia dependency.
+  - `ImageBuffer`: the pixels, the palette and the drawable bitmap.
+  - `BitmapDisplayPanel`: joins them to Avalonia. Split into properties and image, `.Input` and `.Rendering`.
+- `src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/`: the bridge. References managed `OpenCvSharp5` only; apps,
+  the demo and the tests choose the native packages.
+- `samples/`: the demo app. `tests/`: one project for both libraries and the demo.
+
+## Rules
+
+- No namespace may contain `Avalonia`, or a segment named exactly `OpenCvSharp`: either hides the real one.
+- Package versions go in `Directory.Packages.props` only.
+- The sibling repo `CDS.ImageDisplay` (WinForms) is the reference where the spec is silent. Copy from it, but
+  never change it from here: commercial apps depend on it.
+- British English in comments, docs and UI text. XML docs on all public members.
+
+## Coordinate spaces
+
+| Space | Types | Notes |
+|---|---|---|
+| Image | `System.Drawing` | Measured from the top-left corner of the top-left pixel |
+| Panel | Avalonia `Point`, `Rect` | Device-independent units |
+| Physical screen pixels | `System.Drawing`, inside `VirtualDisplay` | Panel units × `RenderScaling`. `Zoom` is in these, so 1 is one screen pixel per image pixel |
+
+## Test traps
+
+- Run UI tests through `HeadlessTestSession.RunAsync`. Passing a `Func<Task>` straight to Avalonia's
+  `Dispatch` returns as soon as the test starts, so it passes without checking anything.
+- One headless dispatcher serves the whole assembly, so tests must not run in parallel.
+- `PanelHost` caches the captured frame. Call `Settle()` after each change, before `FramePixel`.
+- The test application has no theme, so ordinary controls have no templates. `DemoWindowTests` adds the
+  Fluent theme to the application, before creating the window, and removes it afterwards.
+- Never use fixed sleeps: run dispatcher jobs until a condition holds, with a time limit.

@@ -1,0 +1,30 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build Avalonia Demo",
+            "type": "process",
+            "command": "dotnet",
+            "args": [
+                "build",
+                "${workspaceFolder}/samples/CDS.ImageDisplay.Avalonia.Demo/CDS.ImageDisplay.Avalonia.Demo.csproj",
+                "--configuration",
+                "Debug"
+            ],
+            // On macOS, Homebrew's .NET 10 sits beside a newer .NET that is found first, so name it.
+            "osx": {
+                "command": "/opt/homebrew/opt/dotnet@10/libexec/dotnet",
+                "options": {
+                    "env": {
+                        "DOTNET_ROOT": "/opt/homebrew/opt/dotnet@10/libexec"
+                    }
+                }
+            },
+            "problemMatcher": "$msCompile",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        }
+    ]
+}

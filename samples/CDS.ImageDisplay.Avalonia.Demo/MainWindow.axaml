@@ -1,0 +1,90 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:demo="using:CDS.ImageDisplay.Demo"
+        xmlns:display="using:CDS.ImageDisplay.Display"
+        x:Class="CDS.ImageDisplay.Demo.MainWindow"
+        Title="CDS Image Display Demo"
+        Width="1280" Height="800"
+        MinWidth="720" MinHeight="480">
+  <Window.Styles>
+    <Style Selector="WrapPanel > :is(Control)">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,16,0" />
+    </Style>
+    <Style Selector="display|BitmapDisplayPanel">
+      <Setter Property="Background" Value="#303030" />
+    </Style>
+  </Window.Styles>
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="demo:Choice">
+      <TextBlock Text="{Binding Text}" />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <!-- The controls are bound to the left panel's properties, and the right panel to the left one's. -->
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <WrapPanel Margin="12,8,0,4">
+      <Button x:Name="OpenButton" Content="Open…" Click="OnOpenClick" />
+      <Button x:Name="TestImageButton" Content="Test image" Click="OnTestImageClick" />
+      <CheckBox x:Name="LiveSwitch" Content="Live"
+                ToolTip.Tip="Show moving frames, made on a worker thread"
+                IsCheckedChanged="OnLiveSwitchChanged" />
+      <TextBlock Text="Palette" Margin="0,0,6,0" />
+      <ComboBox x:Name="PaletteChoice" Width="180"
+                ItemsSource="{x:Static demo:Choices.Palettes}"
+                SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
+                SelectedValue="{Binding #LeftPanel.GreyscalePaletteMode, Mode=TwoWay}" />
+      <CheckBox x:Name="SmoothSwitch" Content="Smooth when reduced"
+                IsChecked="{Binding #LeftPanel.SmoothWhenReduced, Mode=TwoWay}" />
+      <CheckBox x:Name="LockSwitch" Content="Lock view"
+                ToolTip.Tip="Stop the wheel, trackpad and dragging from changing the view"
+                IsChecked="{Binding #LeftPanel.IsViewLocked, Mode=TwoWay}" />
+      <CheckBox x:Name="FollowSwitch" Content="Right follows left" IsChecked="True" />
+    </WrapPanel>
+
+    <TextBlock x:Name="PaletteHint" Grid.Row="1" Margin="12,0,12,8" Opacity="0.75" TextWrapping="Wrap" />
+
+    <Border x:Name="ErrorBar" Grid.Row="2" IsVisible="False" Background="#B3261E" Padding="12,6" Margin="0,0,0,8">
+      <TextBlock x:Name="ErrorText" Foreground="White" TextWrapping="Wrap" />
+    </Border>
+
+    <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="8" Margin="12,0">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+          <ComboBox x:Name="LeftModeChoice" DockPanel.Dock="Right" Width="150"
+                    ItemsSource="{x:Static demo:Choices.DisplayModes}"
+                    SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
+                    SelectedValue="{Binding #LeftPanel.DisplayMode, Mode=TwoWay}" />
+          <TextBlock x:Name="OriginalTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <display:BitmapDisplayPanel x:Name="LeftPanel" />
+      </DockPanel>
+
+      <DockPanel Grid.Column="1">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+          <!-- While following, the left panel decides the view. -->
+          <ComboBox x:Name="RightModeChoice" DockPanel.Dock="Right" Width="150"
+                    IsEnabled="{Binding !#FollowSwitch.IsChecked}"
+                    ItemsSource="{x:Static demo:Choices.DisplayModes}"
+                    SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
+                    SelectedValue="{Binding #RightPanel.DisplayMode, Mode=TwoWay}" />
+          <TextBlock Text="Canny edges (8-bit grey)" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <display:BitmapDisplayPanel x:Name="RightPanel"
+                                    GreyscalePaletteMode="{Binding #LeftPanel.GreyscalePaletteMode}"
+                                    SmoothWhenReduced="{Binding #LeftPanel.SmoothWhenReduced}"
+                                    IsViewLocked="{Binding #LeftPanel.IsViewLocked}">
+          <display:BitmapDisplayPanel.ViewSource>
+            <MultiBinding Converter="{x:Static demo:PanelWhenTrueConverter.Instance}">
+              <Binding Path="#FollowSwitch.IsChecked" />
+              <Binding Path="#LeftPanel" />
+            </MultiBinding>
+          </display:BitmapDisplayPanel.ViewSource>
+        </display:BitmapDisplayPanel>
+      </DockPanel>
+    </Grid>
+
+    <TextBlock x:Name="StatusText" Grid.Row="4" Margin="12,8" />
+  </Grid>
+</Window>

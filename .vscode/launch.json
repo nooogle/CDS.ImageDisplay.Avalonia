@@ -1,0 +1,23 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Avalonia Demo",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build Avalonia Demo",
+            "program": "${workspaceFolder}/samples/CDS.ImageDisplay.Avalonia.Demo/bin/Debug/net10.0/CDS.ImageDisplay.Avalonia.Demo.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/samples/CDS.ImageDisplay.Avalonia.Demo",
+            "console": "internalConsole",
+            "stopAtEntry": false,
+            // On macOS, Homebrew's .NET 10 sits beside a newer .NET that is found first, so name it.
+            "osx": {
+                "program": "/opt/homebrew/opt/dotnet@10/libexec/dotnet",
+                "args": [
+                    "${workspaceFolder}/samples/CDS.ImageDisplay.Avalonia.Demo/bin/Debug/net10.0/CDS.ImageDisplay.Avalonia.Demo.dll"
+                ]
+            }
+        }
+    ]
+}

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CDS.ImageDisplay.Demo</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/CDS.ImageDisplay.Avalonia/CDS.ImageDisplay.Avalonia.csproj" />
+    <ProjectReference Include="../../src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/CDS.ImageDisplay.Avalonia.OpenCvSharp5.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <!-- Native OpenCV for every platform the demo runs on; the bridge itself references managed code only. -->
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp5.official.runtime.linux-x64.slim" />
+    <PackageReference Include="OpenCvSharp5.runtime.osx.arm64" />
+    <PackageReference Include="OpenCvSharp5.runtime.osx.x64" />
+    <PackageReference Include="OpenCvSharp5.runtime.win" />
+    <PackageReference Include="OpenCvSharp5.runtime.win-arm64" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CDS.ImageDisplay.Avalonia.Tests" />
+  </ItemGroup>
+
+</Project>

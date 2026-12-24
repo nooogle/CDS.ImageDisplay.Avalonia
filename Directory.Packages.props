@@ -6,8 +6,10 @@
 
   <ItemGroup>
     <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
     <PackageVersion Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageVersion Include="OpenCvSharp5" Version="5.1.0.20261220" />
     <PackageVersion Include="OpenCvSharp5.official.runtime.linux-x64.slim" Version="5.1.0.20261220" />
     <PackageVersion Include="OpenCvSharp5.runtime.osx.arm64" Version="5.1.0.20261220" />

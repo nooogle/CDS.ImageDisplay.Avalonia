@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../samples/CDS.ImageDisplay.Avalonia.Demo/CDS.ImageDisplay.Avalonia.Demo.csproj" />
     <ProjectReference Include="../../src/CDS.ImageDisplay.Avalonia/CDS.ImageDisplay.Avalonia.csproj" />
     <ProjectReference Include="../../src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/CDS.ImageDisplay.Avalonia.OpenCvSharp5.csproj" />
   </ItemGroup>
@@ -16,6 +17,7 @@
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="MSTest" />
   </ItemGroup>
 

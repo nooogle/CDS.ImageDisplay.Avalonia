@@ -14,9 +14,10 @@
 
 "(tested)" marks Avalonia or .NET behaviour checked by experiment on this Mac, headless, on 2026-12-24.
 
-## For Jon to approve with this plan
+## Approved by Jon with this plan on 2026-12-24
 
-The spec is silent or loose on these. Each line is the recommendation. **[differs]** marks a change from the Playground or WinForms.
+Jon approved this plan, including the 18 points below, to be carried out with subagent-driven development.
+The spec was silent or loose on these points; Task 1 adds them to it. **[differs]** marks a change from the Playground or WinForms.
 
 **API**
 
@@ -51,8 +52,6 @@ The spec is silent or loose on these. Each line is the recommendation. **[differ
 17. **Pointer events are raised in every mode**, as in the Playground, but only `Custom` gives the app the left button.
 18. **Handlers may change anything**, including the selection, mode and image. Changing the selection inside a `Dragging` handler cancels the drag, so an app cannot constrain a drag in progress; it can adjust the result in `Changed`.
 
-No open questions: every point has a recommendation.
-
 **Pixel readout:** `TryGetPixel` is enough. One trap needs a line in its docs: it takes real image pixels, so when `MapImageToDisplayScaleFactor` is not 1, a position from `MapDisplayToImage` must be multiplied by that factor first.
 
 ## Who gets each gesture
@@ -86,7 +85,7 @@ No open questions: every point has a recommendation.
 - British English in comments, docs and UI text. XML docs on all public members. File-scoped namespaces. No versions in `.csproj` files. Warnings are errors in Release.
 - UI tests run inside `HeadlessTestSession.RunAsync`, call `PanelHost.Settle()` after each change, and never use fixed sleeps.
 - Every shell that runs `dotnet` first needs `export PATH="/opt/homebrew/opt/dotnet@10/bin:$PATH" DOTNET_ROOT="/opt/homebrew/opt/dotnet@10/libexec"`.
-- Work on branch `feat/selection-tools`. Do not push without Jon's approval. `master` is protected, so this lands by PR.
+- Work on branch `feat/selection-tools`, created from `docs/stage-3-plan` so that it includes this plan. Do not push without Jon's approval. `master` is protected, so this lands by PR.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -157,7 +156,7 @@ public event EventHandler<ImagePointerEventArgs>? ImagePointerPressed, ImagePoin
 enum DragKind { None, Pan, Tool, Custom }
 ```
 
-- [ ] **Step 1: Add the approved points above to the spec**, under "Selection tools", "View" and "Threads", each marked "(Decided …)" with the date Jon approved this plan.
+- [ ] **Step 1: Add the approved points above to the spec**, under "Selection tools", "View" and "Threads", each marked "(Decided 2026-12-24.)".
 - [ ] **Step 2: Write the tests.**
 
 | Test | Expected |

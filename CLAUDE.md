@@ -22,7 +22,10 @@ dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 - `src/CDS.ImageDisplay.Avalonia/Display/`: the control. Must not reference OpenCvSharp.
   - `VirtualDisplay`: zoom and pan maths, in physical pixels. No Avalonia dependency.
   - `ImageBuffer`: the pixels, the palette and the drawable bitmap.
-  - `BitmapDisplayPanel`: joins them to Avalonia. Split into properties and image, `.Input` and `.Rendering`.
+  - `BitmapDisplayPanel`: joins them to Avalonia. Split into properties and image, `.Input`, `.Rendering`
+    (with the paint hooks) and `.Overlays` (with the exported image).
+- `src/CDS.ImageDisplay.Avalonia/Overlays/`: shapes and text over the image. `OverlayManager` holds them, for any
+  thread. Must not reference OpenCvSharp either.
 - `src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/`: the bridge. References managed `OpenCvSharp5` only; apps,
   the demo and the tests choose the native packages.
 - `samples/`: the demo app. `tests/`: one project for both libraries and the demo.
@@ -33,6 +36,8 @@ dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 - Package versions go in `Directory.Packages.props` only.
 - The sibling repo `CDS.ImageDisplay` (WinForms) is the reference where the spec is silent. Copy from it, but
   never change it from here: commercial apps depend on it.
+- Never invalidate a control during `Render`, which includes the paint hooks: Avalonia throws, and the window stops
+  drawing. Overlay changes made then post their repaint (`RequestOverlayRepaint`).
 - British English in comments, docs and UI text. XML docs on all public members.
 
 ## Coordinate spaces
@@ -42,6 +47,9 @@ dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 | Image | `System.Drawing` | Measured from the top-left corner of the top-left pixel |
 | Panel | Avalonia `Point`, `Rect` | Device-independent units |
 | Physical screen pixels | `System.Drawing`, inside `VirtualDisplay` | Panel units × `RenderScaling`. `Zoom` is in these, so 1 is one screen pixel per image pixel |
+
+Whole numbers are pixel corners here but pixel centres in OpenCV, so the bridge adds half a pixel to OpenCvSharp
+positions, except rectangles and text. `OverlayManager` itself never adds it.
 
 ## Test traps
 

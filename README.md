@@ -1,18 +1,19 @@
 # CDS.ImageDisplay.Avalonia
 
 An [Avalonia](https://avaloniaui.net) panel for showing images, with zoom, pan, fitting and greyscale
-palettes, and a bridge that shows [OpenCvSharp5](https://github.com/shimat/opencvsharp) `Mat` images on
-it. For imaging and machine-vision apps on macOS, Windows and Linux, on .NET 10.
+palettes, overlays drawn on the image, and a bridge that shows
+[OpenCvSharp5](https://github.com/shimat/opencvsharp) `Mat` images and results on it. For imaging and machine-vision apps on macOS, Windows and Linux, on .NET 10.
 
 **Work in progress.** The packages are not published yet, so for now reference the projects from source.
-Overlays and selection tools are planned.
+Selection tools are planned.
 
 | Package | Purpose |
 |---|---|
 | `CDS.ImageDisplay.Avalonia` | `BitmapDisplayPanel`, the image panel. Does not depend on OpenCV. |
-| `CDS.ImageDisplay.Avalonia.OpenCvSharp5` | Shows a `Mat` on the panel, and converts between OpenCvSharp and `System.Drawing` geometry |
+| `CDS.ImageDisplay.Avalonia.OpenCvSharp5` | Shows a `Mat` on the panel, draws OpenCvSharp results as overlays, and converts between OpenCvSharp and `System.Drawing` geometry |
 
-The namespaces leave out "Avalonia": `CDS.ImageDisplay.Display` and `CDS.ImageDisplay.OpenCv`.
+The namespaces leave out "Avalonia": `CDS.ImageDisplay.Display`, `CDS.ImageDisplay.Overlays` and
+`CDS.ImageDisplay.OpenCv`.
 
 ## Using the panel
 
@@ -64,6 +65,85 @@ pointer, and dragging pans. Set `DisplayMode` to fit the image again or show it 
 `ViewSource` to make one panel follow another. Zoom is in physical screen pixels: at a zoom of 1, one
 image pixel covers one screen pixel, including on a Retina display.
 
+## Overlays
+
+`Overlays` draws shapes and text over the image: rectangles, circles, ellipses, rotated rectangles, donuts,
+lines, polygons, crosshairs, and a text panel in the corner. They can be changed from any thread, so a worker
+can show a frame and what it found in it:
+
+```csharp
+using System.Drawing;
+using CDS.ImageDisplay.Display;
+using CDS.ImageDisplay.OpenCv;
+using CDS.ImageDisplay.Overlays;
+using OpenCvSharp;
+
+namespace MyApp;
+
+public static class Inspection
+{
+    // Called on the worker thread for each frame.
+    public static void Show(BitmapDisplayPanel panel, Mat frame, Point2f centre, float radius)
+    {
+        panel.SetImage(frame);
+
+        using (panel.Overlays.BeginUpdate())
+        {
+            panel.Overlays.Clear();
+            panel.Overlays.AddCircle(centre, radius, Color.Lime, lineWidth: 2, lineStyle: DashStyle.Dash);
+            panel.Overlays.AddCrosshair(centre, lineColor: Color.Lime);
+            panel.Overlays.TextPanel.AddText("Pass", TextPanelStdMsgTypes.Success);
+        }
+    }
+}
+```
+
+- Overlays stay until they are cleared, even if the image changes. Inside `BeginUpdate`, the panel keeps
+  painting the old ones until the scope ends, so a half-built set is never seen.
+- Positions are measured from the top-left corner of the top-left pixel, so the middle of that pixel is
+  (0.5, 0.5). OpenCV calls it (0, 0). The methods that take OpenCvSharp types add the half pixel for you,
+  except for `Rect`, `Rect2f` and the position of text, which already start at a corner.
+- Positions and sizes are in image pixels and follow the zoom. Line widths, crosshair arms and gaps, and
+  font sizes are in Avalonia's device-independent units and do not.
+- `Overlays.Enabled = false` hides them without clearing them.
+
+`DashStyle` and `FontStyle` have the same names as types in `Avalonia.Media`. In a file that imports both
+namespaces, say which you mean:
+
+```csharp
+using DashStyle = CDS.ImageDisplay.Overlays.DashStyle;
+using FontStyle = CDS.ImageDisplay.Overlays.FontStyle;
+```
+
+### Drawing your own
+
+`PaintUnder` is raised before the image is drawn and `PaintOver` after everything else, both on the UI
+thread. Draw in panel units, and use `MapImageToDisplay` to find a place on the image:
+
+```csharp
+ImagePanel.PaintOver += (_, e) =>
+{
+    var area = new System.Drawing.RectangleF(100, 100, 200, 150);
+    Rect onPanel = ImagePanel.MapImageToDisplay(area, DisplayPixelAlign.TopLeft);
+    e.Context.DrawRectangle(new Pen(Brushes.Yellow, 2), onPanel);
+};
+ImagePanel.InvalidateVisual();
+```
+
+Call `InvalidateVisual` when what a handler draws has changed, but never from inside a handler. An exception
+from a handler stops the window drawing.
+
+### Saving the result
+
+On the UI thread, `RenderImageWithOverlays` makes a copy of the image at full size with the shapes drawn on
+it. It leaves out the text panel and anything drawn by the paint events, and returns null if there is no
+image:
+
+```csharp
+using Bitmap? result = ImagePanel.RenderImageWithOverlays();
+result?.Save("result.png", PngBitmapEncoderOptions.Default);
+```
+
 ## Choosing a native OpenCV package
 
 OpenCvSharp5 needs a native OpenCV library, which the bridge leaves the app to choose. Add one for each
@@ -87,8 +167,8 @@ headless ones leave out only `highgui`, OpenCV's own windows, which an Avalonia 
 dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 ```
 
-It shows an image beside a filtered copy, with controls for the panel's features and a live mode fed from a
-worker thread. Images that are not 8-bit, such as 16-bit and floating-point TIFFs, are stretched to 8 bits by
+It shows an image with overlays beside a filtered copy, with controls for the panel's features and a live mode
+fed from a worker thread. Images that are not 8-bit, such as 16-bit and floating-point TIFFs, are stretched to 8 bits by
 the demo; the libraries do not do that.
 
 ## Building

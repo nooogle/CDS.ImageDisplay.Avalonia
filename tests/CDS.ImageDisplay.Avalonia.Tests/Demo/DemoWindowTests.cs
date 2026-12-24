@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using AwesomeAssertions;
@@ -519,6 +521,113 @@ public sealed class DemoWindowTests
     });
 
 
+    [TestMethod]
+    public Task Overlays_SwitchedOff_AreNotDrawn() => OnWindow(window =>
+    {
+        window.OverlaySwitch.IsChecked.Should().BeTrue();
+        window.LeftPanel.Overlays.Enabled.Should().BeTrue();
+        byte[] on = LeftPanelFrame(window);
+
+        window.OverlaySwitch.IsChecked = false;
+
+        window.LeftPanel.Overlays.Enabled.Should().BeFalse();
+        LeftPanelFrame(window).AsSpan().SequenceEqual(on).Should().BeFalse();
+    });
+
+
+    [TestMethod]
+    public Task Live_OverlaysFollowTheBall() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        LiveFeed feed = window.LiveFeed!;
+        RunUntil(() => window.LeftPanel.ImageSize == s_liveSize);
+        feed.Stop(); // Only the feed: live mode is still on, so the overlays are the worker's own.
+        Dispatcher.UIThread.RunJobs();
+
+        ShouldMarkTheBall(window, feed);
+    });
+
+
+    [TestMethod]
+    public Task Live_ThatFailsAfterDrawingAFrame_MarksTheBallInThatFrame() => OnWindow(window =>
+    {
+        window.LiveSwitch.IsChecked = true;
+        LiveFeed feed = window.LiveFeed!;
+        RunUntil(() => window.LeftPanel.ImageSize == s_liveSize);
+
+        feed.Filter = (ImageFilter)(-1); // Fails between drawing the next frame and passing it on.
+        RunUntil(() => window.LiveSwitch.IsChecked == false);
+
+        window.ErrorBar.IsVisible.Should().BeTrue();
+        ShouldMarkTheBall(window, feed);
+    });
+
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "After the test image")]
+    [DataRow(true, DisplayName = "After live mode")]
+    public Task OpenedFile_ClearsTheTestImagesOverlays(bool fromLive) => OnWindow(async window =>
+    {
+        if (fromLive)
+        {
+            window.LiveSwitch.IsChecked = true;
+            RunUntil(() => window.LeftPanel.ImageSize == s_liveSize);
+        }
+
+        await OpenTiffAsync(window, Tiff(MatType.CV_8UC1, 10, 77, 200));
+        byte[] on = LeftPanelFrame(window);
+        window.OverlaySwitch.IsChecked = false;
+
+        LeftPanelFrame(window).AsSpan().SequenceEqual(on).Should().BeTrue("neither shapes nor text should be left");
+    });
+
+
+    [TestMethod]
+    public Task HooksSwitch_DrawsTheGrid() => OnWindow(window =>
+    {
+        window.HooksSwitch.IsChecked.Should().BeFalse();
+        byte[] off = LeftPanelFrame(window);
+
+        window.HooksSwitch.IsChecked = true;
+        LeftPanelFrame(window).AsSpan().SequenceEqual(off).Should().BeFalse();
+
+        window.HooksSwitch.IsChecked = false;
+        LeftPanelFrame(window).AsSpan().SequenceEqual(off).Should().BeTrue();
+    });
+
+
+    [TestMethod]
+    public Task SaveAsync_WritesAPngOfTheImageSize() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_8UC1, 10, 77, 200));
+        window.PaletteChoice.SelectedValue = GreyscalePaletteMode.Standard; // The palette is saved too.
+        var file = new MemoryStream();
+
+        await window.SaveAsync(() => Task.FromResult<Stream>(file));
+
+        window.ErrorBar.IsVisible.Should().BeFalse(window.ErrorText.Text);
+        byte[] content = file.ToArray();
+        content.Take(4).Should().Equal(0x89, (byte)'P', (byte)'N', (byte)'G');
+        using Mat saved = Cv2.ImDecode(content, ImreadModes.Color);
+        new Size(saved.Width, saved.Height).Should().Be(window.LeftPanel.ImageSize);
+        saved.At<Vec3b>(1, 1).Should().Be(new Vec3b(77, 77, 77));
+        window.SaveButton.IsEnabled.Should().BeTrue();
+    });
+
+
+    [TestMethod]
+    public Task SaveAsync_ThatFails_ShowsTheError() => OnWindow(async window =>
+    {
+        await OpenTiffAsync(window, Tiff(MatType.CV_8UC1, 10, 77, 200));
+
+        await window.SaveAsync(() => throw new UnauthorizedAccessException("no permission"));
+
+        window.ErrorBar.IsVisible.Should().BeTrue();
+        window.ErrorText.Text.Should().Contain("Could not save").And.Contain("no permission");
+        window.SaveButton.IsEnabled.Should().BeTrue();
+    });
+
+
     private static Task OnWindow(Action<MainWindow> test) => OnWindow(window =>
     {
         test(window);
@@ -585,6 +694,55 @@ public sealed class DemoWindowTests
             panel.TryGetPixel(x, panel.ImageSize.Height / 2, out PixelValue value);
             return value;
         })];
+
+
+    /// <summary>
+    /// Checks that the left panel shows the feed's last frame, with an arm of the crosshair on the ball in it.
+    /// </summary>
+    private static void ShouldMarkTheBall(MainWindow window, LiveFeed feed)
+    {
+        // The arms are six units beyond the centre of the ball, which is plain white.
+        int x = feed.BallCentre.X + 6;
+        int y = feed.BallCentre.Y;
+        window.LeftPanel.TryGetPixel(x, y, out PixelValue alone).Should().BeTrue();
+        alone.Should().Be(new PixelValue(PixelFormat.Bgr24, 255, 255, 255, 255));
+
+        using Bitmap image = window.LeftPanel.RenderImageWithOverlays()!;
+        byte[] pixel = ReadPixels(image, new PixelRect(x, y, 1, 1));
+        pixel.Should().NotEqual([255, 255, 255, 255]);
+    }
+
+
+    /// <summary>
+    /// Captures what the left panel shows on screen.
+    /// </summary>
+    private static byte[] LeftPanelFrame(MainWindow window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        Point corner = window.LeftPanel.TranslatePoint(default, window)!.Value;
+        var area = new Rect(corner, window.LeftPanel.Bounds.Size);
+        using WriteableBitmap frame = window.CaptureRenderedFrame()!;
+
+        return ReadPixels(frame, PixelRect.FromRect(area.Deflate(1), 1));
+    }
+
+
+    private static byte[] ReadPixels(Bitmap bitmap, PixelRect area)
+    {
+        byte[] pixels = new byte[area.Width * area.Height * 4];
+        GCHandle handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+
+        try
+        {
+            bitmap.CopyPixels(area, handle.AddrOfPinnedObject(), pixels.Length, area.Width * 4);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return pixels;
+    }
 
 
     /// <summary>

@@ -27,9 +27,15 @@
     <WrapPanel Margin="12,8,0,4">
       <Button x:Name="OpenButton" Content="Open…" Click="OnOpenClick" />
       <Button x:Name="TestImageButton" Content="Test image" Click="OnTestImageClick" />
+      <Button x:Name="SaveButton" Content="Save…" Click="OnSaveClick"
+              ToolTip.Tip="Save the left image, with any shapes shown on it, as a PNG. The text box and paint hooks are left out." />
       <CheckBox x:Name="LiveSwitch" Content="Live"
                 ToolTip.Tip="Show moving frames, made on a worker thread"
                 IsCheckedChanged="OnLiveSwitchChanged" />
+      <CheckBox x:Name="OverlaySwitch" Content="Overlays" IsChecked="True"
+                ToolTip.Tip="Show the shapes and text drawn over the left image" />
+      <CheckBox x:Name="HooksSwitch" Content="Paint hooks"
+                ToolTip.Tip="Draw a shadow behind the left image, and a line over it every 100 image pixels" />
       <TextBlock Text="Palette" Margin="0,0,6,0" />
       <ComboBox x:Name="PaletteChoice" Width="180"
                 ItemsSource="{x:Static demo:Choices.Palettes}"

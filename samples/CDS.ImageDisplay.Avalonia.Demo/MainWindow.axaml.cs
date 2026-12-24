@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CDS.ImageDisplay.Display;
@@ -49,6 +50,10 @@ public partial class MainWindow : Window
             // Zooming moves the image under a pointer that is still.
             panel.PaintRectChanged += (_, _) => UpdateStatus();
         }
+
+        // Attached here rather than in the XAML, where the first value would arrive before the panel exists.
+        OverlaySwitch.IsCheckedChanged += (_, _) => LeftPanel.Overlays.Enabled = OverlaySwitch.IsChecked == true;
+        HooksSwitch.IsCheckedChanged += (_, _) => UsePaintHooks(HooksSwitch.IsChecked == true);
 
         ShowTestImage();
         UpdateStatus();
@@ -117,6 +122,47 @@ public partial class MainWindow : Window
     }
 
 
+    /// <summary>
+    /// Saves the image on the left, with its overlay shapes, as a PNG. If that fails, the user is told.
+    /// </summary>
+    /// <param name="openWrite">Opens the file. It is an argument so that its errors are shown too.</param>
+    internal async Task SaveAsync(Func<Task<Stream>> openWrite)
+    {
+        SaveButton.IsEnabled = false;
+
+        try
+        {
+            using Bitmap? image = LeftPanel.RenderImageWithOverlays();
+
+            if (image is null)
+            {
+                return;
+            }
+
+            // Encoding is slow for a large image, so it is done on another thread, and before the file is
+            // opened, so that a failure leaves an existing file as it was.
+            using var content = new MemoryStream();
+            await Task.Run(() => image.Save(content, PngBitmapEncoderOptions.Default));
+            content.Position = 0;
+
+            await using (Stream stream = await openWrite())
+            {
+                await content.CopyToAsync(stream);
+            }
+
+            ClearError();
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not save the image: {ex.Message}");
+        }
+        finally
+        {
+            SaveButton.IsEnabled = true;
+        }
+    }
+
+
     /// <inheritdoc/>
     protected override void OnClosed(EventArgs e)
     {
@@ -157,6 +203,34 @@ public partial class MainWindow : Window
     }
 
 
+    private async void OnSaveClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save the image with its overlays",
+                SuggestedFileName = "Image with overlays",
+                DefaultExtension = "png",
+                FileTypeChoices = [FilePickerFileTypes.ImagePng],
+            });
+
+            if (file is not null)
+            {
+                using (file)
+                {
+                    await SaveAsync(file.OpenWriteAsync);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Nothing above an async void method can catch this.
+            ShowError($"Could not choose a file: {ex.Message}");
+        }
+    }
+
+
     private void OnTestImageClick(object? sender, RoutedEventArgs e) => ShowTestImage();
 
 
@@ -172,7 +246,7 @@ public partial class MainWindow : Window
 
             using (feed)
             {
-                ShowLastLiveFrame(feed.Stop());
+                ShowLastLiveFrame(feed.Stop(), feed.BallCentre, feed.FrameNumber);
             }
         }
     }
@@ -203,10 +277,11 @@ public partial class MainWindow : Window
         LiveFeed = feed;
 
         // Runs on the live feed's thread.
-        void ShowLiveFrame(Mat frame, Mat filtered)
+        void ShowLiveFrame(Mat frame, Mat filtered, OpenCvSharp.Point ball, int number)
         {
             LeftPanel.SetImage(frame);
             RightPanel.SetImage(filtered);
+            DemoOverlays.ShowLive(LeftPanel.Overlays, ball, number);
 
             // Posted after the images and at the same priority as the panels use, so it runs after they
             // are in place.
@@ -254,7 +329,9 @@ public partial class MainWindow : Window
     /// Shows the frame that a feed ended with, so that the filter can still be changed.
     /// </summary>
     /// <param name="frame">The frame. If it is empty, the feed failed at once and the image from before it stays.</param>
-    private void ShowLastLiveFrame(Mat frame)
+    /// <param name="ball">The centre of the ball in the frame.</param>
+    /// <param name="number">The frame number.</param>
+    private void ShowLastLiveFrame(Mat frame, OpenCvSharp.Point ball, int number)
     {
         bool hasFrame = !frame.Empty();
 
@@ -262,6 +339,9 @@ public partial class MainWindow : Window
         {
             SetSource(frame, isStretched: false);
             LeftPanel.SetImage(frame);
+
+            // If the feed failed, it may have drawn this frame without showing it or its overlays.
+            DemoOverlays.ShowLive(LeftPanel.Overlays, ball, number);
             OriginalTitle.Text = "Last live frame (8-bit colour)";
         }
 
@@ -295,11 +375,27 @@ public partial class MainWindow : Window
     {
         using var file = new ImageFile(DemoImages.CreateTestImage(), "8-bit colour", IsStretched: false);
         ShowStill(TestImageName, file);
+        DemoOverlays.ShowShapes(LeftPanel.Overlays);
+    }
+
+
+    private void UsePaintHooks(bool use)
+    {
+        LeftPanel.PaintUnder -= DemoOverlays.PaintShadow;
+        LeftPanel.PaintOver -= DemoOverlays.PaintGrid;
+
+        if (use)
+        {
+            LeftPanel.PaintUnder += DemoOverlays.PaintShadow;
+            LeftPanel.PaintOver += DemoOverlays.PaintGrid;
+        }
+
+        LeftPanel.InvalidateVisual();
     }
 
 
     /// <summary>
-    /// Shows an image that is not live, ending live mode. If that fails, everything stays as it was.
+    /// Shows an image that is not live, without overlays, ending live mode. If that fails, everything stays as it was.
     /// </summary>
     internal void ShowStill(string name, ImageFile file)
     {
@@ -311,6 +407,7 @@ public partial class MainWindow : Window
         ClearError();
         SetSource(file.Image, file.IsStretched);
         LeftPanel.SetImage(file.Image);
+        LeftPanel.Overlays.Clear(); // Live mode has ended, so nothing can add to them after this.
         RightPanel.SetImage(filtered);
         OriginalTitle.Text = $"{name}, {file.Image.Width} × {file.Image.Height} ({file.Description})";
         UpdatePaletteHint();

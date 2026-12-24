@@ -10,9 +10,18 @@ namespace CDS.ImageDisplay.OpenCv;
 internal sealed class MatImageSource : IImageSource
 {
     /// <param name="mat">A <see cref="Mat"/> that is not empty.</param>
-    /// <exception cref="NotSupportedException">The type of <paramref name="mat"/> cannot be shown.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The type of <paramref name="mat"/> cannot be shown, or it has more than two dimensions.
+    /// </exception>
     public MatImageSource(Mat mat)
     {
+        // Width and Height are -1 beyond two dimensions, which would read as "no image".
+        if (mat.Dims > 2)
+        {
+            throw new NotSupportedException(
+                $"Only two-dimensional images can be shown, not a Mat with {mat.Dims} dimensions.");
+        }
+
         MatType type = mat.Type();
 
         if (type == MatType.CV_8UC1)

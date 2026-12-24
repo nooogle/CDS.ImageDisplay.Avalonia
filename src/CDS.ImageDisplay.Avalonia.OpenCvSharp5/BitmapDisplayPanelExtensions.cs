@@ -23,7 +23,7 @@ public static class BitmapDisplayPanelExtensions
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="panel"/> is <see langword="null"/>.</exception>
     /// <exception cref="NotSupportedException">
-    /// The image has another type; the previous image is kept.
+    /// The image has another type, or has more than two dimensions; the previous image is kept.
     /// </exception>
     public static void SetImage(this BitmapDisplayPanel panel, Mat? image)
     {

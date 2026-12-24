@@ -95,6 +95,22 @@ public sealed class MatDisplayTests
 
 
     [TestMethod]
+    public Task SetImage_MoreThanTwoDimensions_Throws() => OnPanel(host =>
+    {
+        using var previous = new Mat(50, 100, MatType.CV_8UC1, new Scalar(77));
+        host.Panel.SetImage(previous);
+        using var mat = new Mat([4, 5, 6], MatType.CV_8UC1, new Scalar(1));
+
+        Action act = () => host.Panel.SetImage(mat);
+
+        act.Should().Throw<NotSupportedException>().WithMessage("*3 dimensions*");
+        host.Settle();
+        host.Panel.ImageSize.Should().Be(new Size(100, 50));
+        host.FramePixel(100, 100).Should().Be(Color.FromArgb(255, 77, 77, 77));
+    });
+
+
+    [TestMethod]
     [DataRow(false, DisplayName = "null")]
     [DataRow(true, DisplayName = "Empty")]
     public Task SetImage_NullOrEmpty_ClearsTheImage(bool empty) => OnPanel(host =>

@@ -5,6 +5,7 @@ using Avalonia.Data;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Bitmap = Avalonia.Media.Imaging.Bitmap;
 using Point = Avalonia.Point;
 using Size = System.Drawing.Size;
@@ -25,6 +26,10 @@ namespace CDS.ImageDisplay.Display;
 /// top-left pixel. Positions on the panel use Avalonia types, in device-independent units. Zoom is
 /// in physical screen pixels, so at a zoom of 1 one image pixel covers one screen pixel at any
 /// screen scale.
+/// </para>
+/// <para>
+/// <see cref="SetImage(IImageSource?)"/>, <see cref="SetImage(Bitmap?)"/> and <see cref="ClearImage"/>
+/// can be called from any thread. Everything else is for the UI thread only.
 /// </para>
 /// </remarks>
 public partial class BitmapDisplayPanel : Control
@@ -87,7 +92,28 @@ public partial class BitmapDisplayPanel : Control
     // DisplayMode are compared with it to tell a change made by the app from one made here.
     private readonly VirtualDisplay _view;
 
-    private readonly ImageBuffer _buffer = new();
+    // An image set on another thread passes through three buffers, which change places instead of
+    // being copied:
+    //   _workerBuffer   being filled; guarded by _workerLock
+    //   _pendingBuffer  complete, waiting for the UI thread; guarded by _pendingLock
+    //   _buffer         on display; used only by the UI thread
+    // The UI thread never takes _workerLock, so it never waits for a worker's copy. _pendingLock is
+    // only held for a moment. Where both are needed, _workerLock is taken first.
+    private ImageBuffer _buffer = new();
+
+    private readonly object _workerLock = new();
+    private ImageBuffer _workerBuffer = new();
+
+    private readonly object _pendingLock = new();
+    private ImageBuffer _pendingBuffer = new();
+
+    // These three are guarded by _pendingLock.
+    private bool _hasPendingImage;
+    private bool _clearedSinceDisplayed; // A worker has removed the image, even if it then set another.
+    private bool _isApplyPosted;
+
+    // EffectiveGreyscalePalette, for workers: they cannot read Avalonia properties.
+    private volatile GreyscalePalette _palette = GreyscalePalette.ForMode(GreyscalePaletteMode.Standard);
 
     // The centred mode that a zoom left for Free, to return to when an image of another size
     // arrives. Null while the mode is the one the app chose.
@@ -161,6 +187,8 @@ public partial class BitmapDisplayPanel : Control
 
         set
         {
+            VerifyAccess(); // SetValue checks too, but only after the line below has taken effect.
+
             // Choosing Free when a zoom has already switched to it raises no property change, so
             // OnPropertyChanged cannot see that the app has now chosen it.
             _modeToRestore = null;
@@ -295,11 +323,19 @@ public partial class BitmapDisplayPanel : Control
 
 
     /// <summary>
-    /// Copies an image and shows it. The source is not used after this returns.
+    /// Copies an image and shows it. The source is not used after this returns. Can be called from
+    /// any thread.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// An image of the same size as the previous one keeps the view. One of a different size
     /// returns to the centred display mode that a change of <see cref="Zoom"/> had left, if any.
+    /// </para>
+    /// <para>
+    /// On the UI thread this takes effect at once, replacing any image still waiting from another
+    /// thread. On other threads the image is shown, and events are raised, when the UI thread is
+    /// next free; if several arrive before then, only the latest is shown.
+    /// </para>
     /// </remarks>
     /// <param name="source">
     /// The image, or <see langword="null"/> (or a source with no pixels) to remove the image.
@@ -307,14 +343,20 @@ public partial class BitmapDisplayPanel : Control
     /// <exception cref="ArgumentException">The source is invalid; the previous image is kept.</exception>
     public void SetImage(IImageSource? source)
     {
-        VerifyAccess();
-        _buffer.SetImage(source);
-        OnImageReplaced();
+        if (CheckAccess())
+        {
+            SetImageOnUIThread(source);
+        }
+        else
+        {
+            SetImageOnWorkerThread(source);
+        }
     }
 
 
     /// <summary>
-    /// Copies an Avalonia bitmap and shows it, as <see cref="SetImage(IImageSource?)"/> does.
+    /// Copies an Avalonia bitmap and shows it, as <see cref="SetImage(IImageSource?)"/> does. Can be
+    /// called from any thread.
     /// </summary>
     /// <param name="image">The image, or <see langword="null"/> to remove the image.</param>
     /// <exception cref="NotSupportedException">The bitmap's pixels cannot be read.</exception>
@@ -335,8 +377,12 @@ public partial class BitmapDisplayPanel : Control
 
 
     /// <summary>
-    /// Removes the image.
+    /// Removes the image. Can be called from any thread, and takes effect when
+    /// <see cref="SetImage(IImageSource?)"/> would.
     /// </summary>
+    /// <remarks>
+    /// The next image starts a new view, even if it is the same size as this one.
+    /// </remarks>
     public void ClearImage() => SetImage((IImageSource?)null);
 
 
@@ -489,7 +535,8 @@ public partial class BitmapDisplayPanel : Control
         }
         else if (change.Property == GreyscalePaletteModeProperty || change.Property == CustomGreyscalePaletteProperty)
         {
-            _buffer.Palette = EffectiveGreyscalePalette;
+            _palette = EffectiveGreyscalePalette;
+            _buffer.Palette = _palette;
             InvalidateVisual();
         }
         else if (change.Property == BoundsProperty)
@@ -557,29 +604,146 @@ public partial class BitmapDisplayPanel : Control
     }
 
 
-    /// <summary>
-    /// Updates the view after the buffer's image has changed.
-    /// </summary>
-    private void OnImageReplaced()
+    private void SetImageOnUIThread(IImageSource? source)
     {
-        Size previousSize = _view.ImageSize;
-        bool sizeChanged = previousSize != _buffer.Size;
+        // First, because it throws if the source is invalid, and then nothing else may change.
+        _buffer.SetImage(source);
 
-        if (sizeChanged)
+        bool clearedFirst;
+
+        lock (_pendingLock)
         {
-            _view.ImageSize = _buffer.Size;
+            // This image is newer than one still waiting. A callback already posted finds nothing.
+            _hasPendingImage = false;
+            clearedFirst = _clearedSinceDisplayed;
+            _clearedSinceDisplayed = false;
 
-            // A zoom set while there was no image was meant for this one, so it is kept.
-            if (!previousSize.IsEmpty && _modeToRestore is { } mode)
+            if (_buffer.Bitmap is null)
             {
-                _modeToRestore = null;
-                _view.Mode = mode;
+                _pendingBuffer.SetImage(null); // Frees the old pixels.
             }
         }
 
+        OnImageReplaced(clearedFirst);
+    }
+
+
+    /// <summary>
+    /// Copies an image on the calling thread and leaves it for the UI thread to show.
+    /// </summary>
+    private void SetImageOnWorkerThread(IImageSource? source)
+    {
+        bool post;
+
+        lock (_workerLock)
+        {
+            _workerBuffer.Palette = _palette;
+            _workerBuffer.SetImage(source);
+            bool cleared = _workerBuffer.Bitmap is null;
+
+            lock (_pendingLock)
+            {
+                (_pendingBuffer, _workerBuffer) = (_workerBuffer, _pendingBuffer);
+                _hasPendingImage = true;
+                _clearedSinceDisplayed |= cleared;
+
+                // One callback shows whatever is latest when it runs, so a fast producer cannot
+                // build up a queue.
+                post = !_isApplyPosted;
+                _isApplyPosted = true;
+            }
+
+            if (cleared)
+            {
+                _workerBuffer.SetImage(null); // Frees the pixels of the image it replaced.
+            }
+        }
+
+        if (post)
+        {
+            // Background is below Input. At Default, which is above it, a fast producer always has
+            // another callback queued before any input is handled, so the app stops responding.
+            Dispatcher.Post(ApplyPendingImage, DispatcherPriority.Background);
+        }
+    }
+
+
+    /// <summary>
+    /// Shows the image that a worker thread left, if there still is one.
+    /// </summary>
+    private void ApplyPendingImage()
+    {
+        bool clearedFirst;
+
+        lock (_pendingLock)
+        {
+            _isApplyPosted = false;
+
+            if (!_hasPendingImage)
+            {
+                return;
+            }
+
+            (_buffer, _pendingBuffer) = (_pendingBuffer, _buffer);
+            _hasPendingImage = false;
+            clearedFirst = _clearedSinceDisplayed;
+            _clearedSinceDisplayed = false;
+
+            if (_buffer.Bitmap is null)
+            {
+                _pendingBuffer.SetImage(null); // Frees the old pixels.
+            }
+        }
+
+        // The palette may have changed since the worker used it. Like the events, this is outside
+        // the lock because it can take a while.
+        _buffer.Palette = _palette;
+        OnImageReplaced(clearedFirst);
+    }
+
+
+    /// <summary>
+    /// Updates the view after the buffer's image has changed.
+    /// </summary>
+    /// <param name="clearedFirst">
+    /// Whether the previous image was removed before this one was set. That starts a new view, so
+    /// it must count even when the panel was never drawn without an image. Otherwise the result of
+    /// clearing and setting on a worker would depend on timing.
+    /// </param>
+    private void OnImageReplaced(bool clearedFirst)
+    {
+        Size previousSize = _view.ImageSize;
+
+        if (clearedFirst)
+        {
+            SetViewImageSize(Size.Empty);
+        }
+
+        SetViewImageSize(_buffer.Size);
+
         // The pixels have changed even if the view has not.
         InvalidateVisual();
-        PublishView(sizeChanged);
+        PublishView(imageSizeChanged: previousSize != _view.ImageSize);
+    }
+
+
+    private void SetViewImageSize(Size size)
+    {
+        Size previousSize = _view.ImageSize;
+
+        if (previousSize == size)
+        {
+            return;
+        }
+
+        _view.ImageSize = size;
+
+        // A zoom set while there was no image was meant for this one, so it is kept.
+        if (!previousSize.IsEmpty && _modeToRestore is { } mode)
+        {
+            _modeToRestore = null;
+            _view.Mode = mode;
+        }
     }
 
 

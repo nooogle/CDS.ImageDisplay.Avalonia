@@ -45,6 +45,7 @@ public partial class BitmapDisplayPanel
     // where that last was on the panel.
     private DragKind _dragKind;
     private IPointer? _dragPointer;
+    private SelectionTool? _dragTool; // Null unless the kind is Tool.
     private Point _dragPosition;
 
     // The pointer whose left button was pressed for the view, until it is released. Unlike
@@ -256,7 +257,10 @@ public partial class BitmapDisplayPanel
 
         if (e.Pointer == _dragPointer)
         {
+            SelectionTool? tool = _dragTool;
             ForgetDrag();
+            tool?.CancelDrag(notify: true);
+            UpdateCursor();
         }
     }
 
@@ -315,7 +319,15 @@ public partial class BitmapDisplayPanel
         {
             e.Handled = true;
         }
+        else if (button == MouseButton.Right
+            && _dragPointer is null
+            && CurrentMapping() is { } mapping
+            && ActiveTool?.HandleRightPress(e.GetPosition(this), mapping) == true)
+        {
+            e.Handled = true;
+        }
 
+        UpdateCursor(e);
         RaiseImagePointerEvent(ImagePointerPressed, e, button, isPanning: e.Pointer == _panningPointer);
     }
 
@@ -335,10 +347,15 @@ public partial class BitmapDisplayPanel
                 _dragPosition = position;
                 Pan(distance);
             }
+            else if (_dragKind == DragKind.Tool)
+            {
+                ContinueToolDrag(e);
+            }
 
             e.Handled = true;
         }
 
+        UpdateCursor(e);
         RaiseImagePointerEvent(ImagePointerMoved, e, MouseButton.None, isPanning: e.Pointer == _panningPointer);
     }
 
@@ -356,9 +373,15 @@ public partial class BitmapDisplayPanel
 
         if (button == MouseButton.Left)
         {
-            ForgetLeftPress(e.Pointer);
+            if (e.Pointer == _dragPointer && _dragKind == DragKind.Tool)
+            {
+                ContinueToolDrag(e); // The pointer may have moved since the last event.
+            }
+
+            EndLeftPress(e.Pointer);
         }
 
+        UpdateCursor(e);
         RaiseImagePointerEvent(ImagePointerReleased, e, button, isPanning);
     }
 
@@ -369,9 +392,22 @@ public partial class BitmapDisplayPanel
     /// </summary>
     private void StartDrag(PointerEventArgs e)
     {
-        // The spacebar comes first, so that it pans in every mode. The selection tools do not take
-        // the button yet, so their modes pan.
-        DragKind kind = !_isSpaceHeld && MouseMode == ImageMouseMode.Custom ? DragKind.Custom : DragKind.Pan;
+        DragKind kind = DragKind.Pan;
+        SelectionTool? tool = null;
+
+        // The spacebar comes first, so that it pans in every mode.
+        if (!_isSpaceHeld)
+        {
+            if (MouseMode == ImageMouseMode.Custom)
+            {
+                kind = DragKind.Custom;
+            }
+            else if (CurrentMapping() is { } mapping && ActiveTool is { } active && active.BeginDrag(e.GetPosition(this), mapping))
+            {
+                kind = DragKind.Tool;
+                tool = active;
+            }
+        }
 
         if (kind == DragKind.Pan)
         {
@@ -384,11 +420,44 @@ public partial class BitmapDisplayPanel
         }
 
         _dragKind = kind;
+        _dragTool = tool;
         _dragPointer = e.Pointer;
         _dragPosition = e.GetPosition(this);
         e.Pointer.Capture(this);
         e.Handled = true;
     }
+
+
+    /// <summary>
+    /// Passes a move to the selection tool, unless its drag must be given up.
+    /// </summary>
+    private void ContinueToolDrag(PointerEventArgs e)
+    {
+        SelectionTool? tool = _dragTool;
+
+        if (!CanToolDragGoOn)
+        {
+            EndDrag(notifyTool: true);
+        }
+        else if (CurrentMapping() is { } mapping)
+        {
+            tool?.ContinueDrag(e.GetPosition(this), mapping);
+        }
+
+        // The tool cancels its own drag when code changes the selection, for example. That may have been
+        // before this event or in a handler of it. Either way the pointer now means nothing until the next press.
+        if (_dragTool is { IsDragging: false })
+        {
+            EndDrag();
+        }
+    }
+
+
+    /// <summary>
+    /// Whether the user can still see and use the panel. Avalonia keeps sending the pointer's moves to a
+    /// panel that is disabled or hidden during a drag.
+    /// </summary>
+    private bool CanToolDragGoOn => IsEffectivelyEnabled && IsEffectivelyVisible;
 
 
     /// <summary>
@@ -413,7 +482,7 @@ public partial class BitmapDisplayPanel
             return;
         }
 
-        ForgetLeftPress(e.Pointer);
+        EndLeftPress(e.Pointer);
         RaiseImagePointerEvent(ImagePointerReleased, e, MouseButton.Left, isPanning);
 
         // After the event, as in a normal release: an app takes the loss of the capture during a drag
@@ -426,18 +495,36 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
-    /// Notes that a pointer's left button is up. Avalonia releases the capture itself, after the event.
+    /// Notes that a pointer's left button is up, and finishes a selection tool's drag. Otherwise Avalonia
+    /// releases the capture itself, after the event.
     /// </summary>
-    private void ForgetLeftPress(IPointer pointer)
+    private void EndLeftPress(IPointer pointer)
     {
-        if (pointer == _dragPointer)
-        {
-            ForgetDrag();
-        }
-
         if (pointer == _panningPointer)
         {
             _panningPointer = null;
+        }
+
+        if (pointer != _dragPointer)
+        {
+            return;
+        }
+
+        if (_dragTool is not { } tool)
+        {
+            ForgetDrag();
+        }
+        else if (!CanToolDragGoOn)
+        {
+            EndDrag(notifyTool: true);
+        }
+        else
+        {
+            // In this order, so that losing the capture does not cancel the drag, and handlers of the
+            // tool's events find it finished.
+            ForgetDrag();
+            pointer.Capture(null);
+            tool.EndDrag();
         }
     }
 
@@ -446,17 +533,22 @@ public partial class BitmapDisplayPanel
     {
         _dragKind = DragKind.None;
         _dragPointer = null;
+        _dragTool = null;
     }
 
 
     /// <summary>
-    /// Ends the drag in progress, if there is one, while its button is still held.
+    /// Ends the drag in progress, if there is one, while its button is still held. A selection tool keeps
+    /// its old selection.
     /// </summary>
-    private void EndDrag()
+    /// <param name="notifyTool">Whether the tool raises its event for a drag once more, with that selection.</param>
+    private void EndDrag(bool notifyTool = false)
     {
         IPointer? pointer = _dragPointer;
+        SelectionTool? tool = _dragTool;
         ForgetDrag();
         pointer?.Capture(null);
+        tool?.CancelDrag(notifyTool);
     }
 
 

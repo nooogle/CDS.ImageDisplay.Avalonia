@@ -158,6 +158,7 @@ public partial class BitmapDisplayPanel : Control
         _view = new VirtualDisplay((_, _) => InvalidateVisual());
         Overlays = new OverlayManager(RequestOverlayRepaint);
         RegionTool = new RegionTool(RequestOverlayRepaint);
+        RegionTool.PropertyChanged += (_, _) => UpdateCursor();
     }
 
 
@@ -381,6 +382,7 @@ public partial class BitmapDisplayPanel : Control
             _view.MapImageToDisplayScaleFactor = value;
             TellToolsTheImageSize();
             RequestOverlayRepaint();
+            UpdateCursor();
         }
     }
 
@@ -564,7 +566,7 @@ public partial class BitmapDisplayPanel : Control
         if (_topLevel is not null)
         {
             _topLevel.ScalingChanged += OnTopLevelScalingChanged;
-            WatchSpacebar(_topLevel);
+            WatchKeys(_topLevel);
         }
 
         UpdateDisplaySize();
@@ -578,7 +580,7 @@ public partial class BitmapDisplayPanel : Control
         if (_topLevel is not null)
         {
             _topLevel.ScalingChanged -= OnTopLevelScalingChanged;
-            StopWatchingSpacebar(_topLevel);
+            StopWatchingKeys(_topLevel);
             _topLevel = null;
         }
 
@@ -805,6 +807,7 @@ public partial class BitmapDisplayPanel : Control
         if (clearedFirst)
         {
             SetViewImageSize(Size.Empty);
+            TellToolsTheImageSize();
         }
 
         SetViewImageSize(_buffer.Size);
@@ -864,6 +867,7 @@ public partial class BitmapDisplayPanel : Control
 
         // Before the events, so that their handlers find selections that fit the image.
         TellToolsTheImageSize();
+        UpdateCursor();
 
         // Before the events, so that their handlers find both panels matching.
         ReportViewToFollowers();

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -10,8 +11,8 @@ using Size = System.Drawing.Size;
 namespace CDS.ImageDisplay.Display;
 
 /// <content>
-/// The mouse mode, the selection tools, the pointer events in image coordinates, the keyboard focus and the
-/// spacebar.
+/// The mouse mode, the selection tools, the pointer events in image coordinates, the keyboard focus, the keys
+/// and the cursor.
 /// </content>
 public partial class BitmapDisplayPanel
 {
@@ -27,6 +28,18 @@ public partial class BitmapDisplayPanel
 
     // Whether the spacebar is down, wherever the keyboard focus is in the window.
     private bool _isSpaceHeld;
+
+    // Whether Focusable is being worked out from the mode. Otherwise it is being given a value by the app: while
+    // that is being set, Avalonia does not yet report that there is one.
+    private bool _isModeSettingFocusable;
+
+    // Where the pointer last was on the panel. Null until it has been there.
+    private Point? _pointerPosition;
+
+    // The cursor shown for a selection tool, and what gives the app's own back when disposed. Both null while
+    // the app's is shown.
+    private StandardCursorType? _toolCursor;
+    private IDisposable? _toolCursorValue;
 
 
     /// <summary>
@@ -95,6 +108,12 @@ public partial class BitmapDisplayPanel
     public RegionTool RegionTool { get; }
 
 
+    /// <summary>
+    /// The selection tool that <see cref="MouseMode"/> chooses, if any.
+    /// </summary>
+    private SelectionTool? ActiveTool => MouseMode == ImageMouseMode.Region ? RegionTool : null;
+
+
     /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -105,11 +124,17 @@ public partial class BitmapDisplayPanel
         {
             e.Handled = true;
         }
+        else if (!e.Handled && ActiveTool?.HandleKey(e.Key, e.KeyModifiers) == true)
+        {
+            e.Handled = true;
+        }
     }
 
 
     private static bool CoerceFocusable(AvaloniaObject panel, bool value) =>
-        panel.IsSet(FocusableProperty) ? value : panel.GetValue(MouseModeProperty) != ImageMouseMode.None;
+        ((BitmapDisplayPanel)panel)._isModeSettingFocusable
+            ? panel.GetValue(MouseModeProperty) != ImageMouseMode.None
+            : value;
 
 
     private void OnMouseModePropertyChanged()
@@ -119,8 +144,23 @@ public partial class BitmapDisplayPanel
             EndDrag();
         }
 
-        CoerceValue(FocusableProperty);
+        // Not IsSet, which is also true once the coercion has replaced the default value.
+        if (!GetBaseValue(FocusableProperty).HasValue)
+        {
+            _isModeSettingFocusable = true;
+
+            try
+            {
+                CoerceValue(FocusableProperty);
+            }
+            finally
+            {
+                _isModeSettingFocusable = false;
+            }
+        }
+
         RequestOverlayRepaint();
+        UpdateCursor();
     }
 
 
@@ -146,7 +186,7 @@ public partial class BitmapDisplayPanel
 
     private void DrawSelection(DrawingContext context, Rect bounds)
     {
-        if (CurrentMapping() is not { } mapping || MouseMode != ImageMouseMode.Region || !RegionTool.IsVisible)
+        if (CurrentMapping() is not { } mapping || ActiveTool is not { IsVisible: true } tool)
         {
             return;
         }
@@ -154,15 +194,58 @@ public partial class BitmapDisplayPanel
         // Clipped here too, because an app can turn ClipToBounds off.
         using (context.PushClip(bounds))
         {
-            RegionTool.Draw(context, mapping, bounds.Size);
+            tool.Draw(context, mapping, bounds.Size);
         }
     }
 
 
     /// <summary>
-    /// Starts watching the window for the spacebar, which works wherever the keyboard focus is.
+    /// Notes where the pointer is and shows the cursor for it.
     /// </summary>
-    private void WatchSpacebar(TopLevel topLevel)
+    private void UpdateCursor(PointerEventArgs e)
+    {
+        _pointerPosition = e.GetPosition(this);
+        UpdateCursor();
+    }
+
+
+    /// <summary>
+    /// Shows the cursor for what a press of the left button would do, or for the drag in progress. That is the
+    /// app's own unless it is up to a selection tool.
+    /// </summary>
+    private void UpdateCursor()
+    {
+        StandardCursorType? type = ToolCursor();
+
+        if (_toolCursor == type) { return; }
+
+        // Set first, because a handler of the property's change may come back here.
+        _toolCursor = type;
+        _toolCursorValue?.Dispose();
+
+        // At this priority it hides the app's value without replacing it, and an app that sets the cursor
+        // meanwhile gets that one back.
+        _toolCursorValue = type is { } shown
+            ? SetValue(CursorProperty, new Cursor(shown), BindingPriority.Animation)
+            : null;
+    }
+
+
+    private StandardCursorType? ToolCursor()
+    {
+        if (_pointerPosition is not { } position || CurrentMapping() is not { } mapping) { return null; }
+
+        if (_dragTool is { IsDragging: true } dragging) { return dragging.CursorAt(position, mapping); }
+
+        return _isSpaceHeld || _dragKind != DragKind.None ? null : ActiveTool?.CursorAt(position, mapping);
+    }
+
+
+    /// <summary>
+    /// Starts watching the window for the spacebar, which works wherever the keyboard focus is, and for Escape
+    /// during a drag.
+    /// </summary>
+    private void WatchKeys(TopLevel topLevel)
     {
         topLevel.AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         topLevel.AddHandler(KeyUpEvent, OnWindowKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -175,9 +258,9 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
-    /// Undoes <see cref="WatchSpacebar"/>. Otherwise the window would keep a discarded panel alive.
+    /// Undoes <see cref="WatchKeys"/>. Otherwise the window would keep a discarded panel alive.
     /// </summary>
-    private void StopWatchingSpacebar(TopLevel topLevel)
+    private void StopWatchingKeys(TopLevel topLevel)
     {
         topLevel.RemoveHandler(KeyDownEvent, OnWindowKeyDown);
         topLevel.RemoveHandler(KeyUpEvent, OnWindowKeyUp);
@@ -187,19 +270,43 @@ public partial class BitmapDisplayPanel
             window.Deactivated -= OnWindowDeactivated;
         }
 
-        _isSpaceHeld = false;
+        SetSpaceHeld(false);
     }
 
 
-    // These two only watch: the key still belongs to whatever has the focus.
-    private void OnWindowKeyDown(object? sender, KeyEventArgs e) => _isSpaceHeld |= e.Key == Key.Space;
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space)
+        {
+            // Only watched: the key still belongs to whatever has the focus.
+            SetSpaceHeld(true);
+        }
+        else if (e.Key == Key.Escape && !e.Handled && _dragTool is { IsDragging: true })
+        {
+            // Taken here, before the control with the focus, because the app may not let the panel have that.
+            // The key must not also close a dialog.
+            e.Handled = true;
+            EndDrag(notifyTool: true);
+            UpdateCursor();
+        }
+    }
 
 
-    private void OnWindowKeyUp(object? sender, KeyEventArgs e) => _isSpaceHeld &= e.Key != Key.Space;
+    private void OnWindowKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space) { SetSpaceHeld(false); }
+    }
 
 
     // The key may be released while another window is active, which this one never hears of.
-    private void OnWindowDeactivated(object? sender, EventArgs e) => _isSpaceHeld = false;
+    private void OnWindowDeactivated(object? sender, EventArgs e) => SetSpaceHeld(false);
+
+
+    private void SetSpaceHeld(bool isHeld)
+    {
+        _isSpaceHeld = isHeld;
+        UpdateCursor();
+    }
 
 
     private void RaiseImagePointerEvent(

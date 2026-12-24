@@ -435,8 +435,22 @@ public sealed class MouseModeTests
         host.Panel.MouseMode = ImageMouseMode.Custom;
         host.Panel.Focusable.Should().BeTrue();
 
+        host.Panel.MouseMode = ImageMouseMode.Region;
+        host.Panel.Focusable.Should().BeTrue("the mode changed from one that can take the focus to another");
+
         host.Panel.MouseMode = ImageMouseMode.None;
         host.Panel.Focusable.Should().BeFalse();
+    });
+
+
+    [TestMethod]
+    [DataRow(ImageMouseMode.None, true)]
+    [DataRow(ImageMouseMode.Custom, false)]
+    public Task Focusable_SetByTheAppAfterTheMode_IsRespected(ImageMouseMode mode, bool value) => OnPanel(mode, host =>
+    {
+        host.Panel.Focusable = value;
+
+        host.Panel.Focusable.Should().Be(value);
     });
 
 

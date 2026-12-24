@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Input;
 using Avalonia.Media;
 using CDS.ImageDisplay.Display;
 using CDS.ImageDisplay.Overlays;
@@ -8,8 +9,8 @@ using Size = System.Drawing.Size;
 namespace CDS.ImageDisplay.Selection;
 
 /// <summary>
-/// The settings that the selection tools of a <see cref="BitmapDisplayPanel"/> share. The panel creates its
-/// own tools.
+/// What the selection tools of a <see cref="BitmapDisplayPanel"/> share: their settings, and the life of a drag.
+/// The panel creates its own tools.
 /// </summary>
 /// <remarks>
 /// For the UI thread only: using a tool from another thread throws <see cref="InvalidOperationException"/>.
@@ -46,6 +47,9 @@ public abstract class SelectionTool : AvaloniaObject
             defaultValue: 10,
             validate: distance => distance is >= 0 and <= 100);
 
+
+    // How far the pointer must move, in device-independent units, before a press is a drag and not a click.
+    private const double DragThreshold = 3;
 
     private readonly Action _requestRepaint;
 
@@ -113,6 +117,19 @@ public abstract class SelectionTool : AvaloniaObject
 
 
     /// <summary>
+    /// Whether a drag is in progress, from the press onwards. It ends without the panel's help if the
+    /// selection, the settings or the size of the image change.
+    /// </summary>
+    internal bool IsDragging => CurrentDrag is not null;
+
+
+    /// <summary>
+    /// The drag in progress, or <see langword="null"/>.
+    /// </summary>
+    private protected SelectionDrag? CurrentDrag { get; private set; }
+
+
+    /// <summary>
     /// Removes the selection.
     /// </summary>
     public abstract void Clear();
@@ -120,16 +137,101 @@ public abstract class SelectionTool : AvaloniaObject
 
     /// <summary>
     /// Tells the tool the size of the image, or that there is none. The selection is kept while there is no
-    /// image.
+    /// image. A change cancels a drag.
     /// </summary>
     internal void SetImageSize(Size size)
     {
         if (ImageSize == size) { return; }
 
+        CancelDrag(notify: false);
         ImageSize = size;
 
         if (!size.IsEmpty) { FitSelectionToImage(); }
     }
+
+
+    /// <summary>
+    /// Offers the tool a press of the left button. It raises no events.
+    /// </summary>
+    /// <param name="position">Where the pointer is on the panel.</param>
+    /// <param name="mapping">Where the image is.</param>
+    /// <returns><see langword="false"/> if the press is not for this tool.</returns>
+    internal bool BeginDrag(Avalonia.Point position, OverlayMapping mapping)
+    {
+        CurrentDrag = CanEdit ? CreateDrag(position, mapping) : null;
+        return IsDragging;
+    }
+
+
+    /// <summary>
+    /// Follows the pointer, if a drag is in progress.
+    /// </summary>
+    internal void ContinueDrag(Avalonia.Point position, OverlayMapping mapping)
+    {
+        if (CurrentDrag is not { } drag) { return; }
+
+        drag.IsMoving |= Avalonia.Point.Distance(drag.Start, position) >= DragThreshold;
+
+        if (drag.IsMoving && drag.Follow(mapping.MapBack(position)))
+        {
+            RequestRepaint();
+            drag.Report(); // Last, because a handler may cancel the drag.
+        }
+    }
+
+
+    /// <summary>
+    /// Ends the drag, if one is in progress, and keeps its result. The panel must have released the pointer
+    /// already, so that handlers find the drag finished.
+    /// </summary>
+    internal void EndDrag()
+    {
+        if (CurrentDrag is not { } drag) { return; }
+
+        // Before the selection is set, which would cancel it.
+        CurrentDrag = null;
+
+        if (!drag.IsMoving) { drag.Click(); }
+
+        RequestRepaint();
+        drag.Commit();
+    }
+
+
+    /// <summary>
+    /// Ends the drag, if one is in progress, and keeps the selection from before it.
+    /// </summary>
+    /// <param name="notify">Whether to raise the event for a drag once more, with that selection.</param>
+    internal void CancelDrag(bool notify)
+    {
+        if (CurrentDrag is not { } drag) { return; }
+
+        CurrentDrag = null;
+        RequestRepaint();
+
+        if (drag.Revert() && notify) { drag.Report(); }
+    }
+
+
+    /// <summary>
+    /// Offers the tool a key, while the panel has the keyboard focus.
+    /// </summary>
+    /// <returns>Whether the tool used it.</returns>
+    internal virtual bool HandleKey(Key key, KeyModifiers modifiers) => false;
+
+
+    /// <summary>
+    /// Offers the tool a press of the right button, while no drag is in progress.
+    /// </summary>
+    /// <returns>Whether the tool used it.</returns>
+    internal virtual bool HandleRightPress(Avalonia.Point position, OverlayMapping mapping) => false;
+
+
+    /// <summary>
+    /// The cursor that shows what a press would do, or what the drag in progress is doing.
+    /// </summary>
+    /// <returns><see langword="null"/> for the app's own cursor.</returns>
+    internal abstract StandardCursorType? CursorAt(Avalonia.Point position, OverlayMapping mapping);
 
 
     /// <summary>
@@ -139,6 +241,13 @@ public abstract class SelectionTool : AvaloniaObject
     /// <param name="mapping">Where the image is.</param>
     /// <param name="panelSize">The size of the panel, in device-independent units.</param>
     internal abstract void Draw(DrawingContext context, OverlayMapping mapping, Avalonia.Size panelSize);
+
+
+    /// <summary>
+    /// Decides what a press of the left button does. Called only while <see cref="CanEdit"/> is true.
+    /// </summary>
+    /// <returns>The drag, or <see langword="null"/> if the press is not for this tool.</returns>
+    private protected abstract SelectionDrag? CreateDrag(Avalonia.Point position, OverlayMapping mapping);
 
 
     /// <summary>
@@ -157,6 +266,11 @@ public abstract class SelectionTool : AvaloniaObject
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+
+        if (change.Property == IsLockedProperty || change.Property == IsVisibleProperty)
+        {
+            CancelDrag(notify: false);
+        }
 
         if (change.Property == IsLockedProperty
             || change.Property == IsVisibleProperty

@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-24-imagedisplay-avalonia-design.md`
 
+**Execution:** Jon chose subagent-driven development on 2026-12-24.
+
 **Scope:** step 1 of the spec's order of work. Overlays and paint hooks, selection tools (with spacebar panning), and packaging and release each get their own plan.
 
 ## Global Constraints
@@ -58,15 +60,13 @@ tests/CDS.ImageDisplay.Avalonia.Tests/                         both libraries
 
 ## Before Task 1
 
-The .NET 10 SDK must be installed; this Mac has only .NET 11. Ask Jon first, then:
+The .NET 10 SDK (10.0.405) is installed through Homebrew as `dotnet@10`, beside .NET 11. `dotnet test --project` and `--filter` were checked with it on 2026-12-24. Every shell that runs `dotnet` in this repo needs:
 
 ```bash
-brew install dotnet@10
 export PATH="/opt/homebrew/opt/dotnet@10/bin:$PATH" DOTNET_ROOT="/opt/homebrew/opt/dotnet@10/libexec"
-dotnet --version    # expected: 10.0.4xx, run inside this repo once global.json exists
 ```
 
-It is keg-only, so .NET 11 stays the default elsewhere. Every shell that runs `dotnet` here needs the `export` line.
+Without it, .NET 11 is found first and `global.json` rejects it with "A compatible .NET SDK was not found".
 
 ---
 

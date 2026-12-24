@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using AwesomeAssertions;
 using CDS.ImageDisplay.Demo;
 using CDS.ImageDisplay.Display;
+using CDS.ImageDisplay.Selection;
 using OpenCvSharp;
 using Point = Avalonia.Point;
 using Rect = Avalonia.Rect;
@@ -648,6 +649,184 @@ public sealed class DemoWindowTests
     });
 
 
+    [TestMethod]
+    public Task MouseModeChoice_SetsTheLeftPanelsMode() => OnWindow(window =>
+    {
+        window.LeftPanel.MouseMode.Should().Be(ImageMouseMode.None);
+        window.MouseModeChoice.SelectedValue.Should().Be(ImageMouseMode.None);
+
+        foreach (ImageMouseMode mode in Enum.GetValues<ImageMouseMode>().Reverse())
+        {
+            window.MouseModeChoice.SelectedValue = mode;
+            window.LeftPanel.MouseMode.Should().Be(mode);
+        }
+
+        foreach (ImageMouseMode mode in Enum.GetValues<ImageMouseMode>().Reverse())
+        {
+            window.LeftPanel.MouseMode = mode;
+            window.MouseModeChoice.SelectedValue.Should().Be(mode);
+        }
+
+        window.RightPanel.MouseMode.Should().Be(ImageMouseMode.None);
+    });
+
+
+    [TestMethod]
+    public Task MouseModeChoice_ChosenFromTheList_FocusesThePanel() => OnWindow(window =>
+    {
+        Click(window, window.MouseModeChoice);
+        window.MouseModeChoice.IsDropDownOpen.Should().BeTrue();
+        window.LeftPanel.IsFocused.Should().BeFalse();
+
+        Click(window, window.MouseModeChoice.ContainerFromIndex((int)ImageMouseMode.Region)!);
+
+        window.MouseModeChoice.IsDropDownOpen.Should().BeFalse();
+        window.LeftPanel.MouseMode.Should().Be(ImageMouseMode.Region);
+        window.LeftPanel.IsFocused.Should().BeTrue();
+    });
+
+
+    [TestMethod]
+    public Task LockSelectionSwitch_AndShowSelectionSwitch_ApplyToEveryTool() => OnWindow(window =>
+    {
+        BitmapDisplayPanel panel = window.LeftPanel;
+        SelectionTool[] tools = [panel.RegionTool, panel.LineTool, panel.PointsTool];
+        window.LockSelectionSwitch.IsChecked.Should().BeFalse();
+        window.ShowSelectionSwitch.IsChecked.Should().BeTrue();
+
+        window.LockSelectionSwitch.IsChecked = true;
+        window.ShowSelectionSwitch.IsChecked = false;
+        tools.Should().OnlyContain(tool => tool.IsLocked && !tool.IsVisible);
+
+        window.LockSelectionSwitch.IsChecked = false;
+        window.ShowSelectionSwitch.IsChecked = true;
+        tools.Should().OnlyContain(tool => !tool.IsLocked && tool.IsVisible);
+    });
+
+
+    [TestMethod]
+    public Task ClearSelectionButton_ClearsTheActiveTool() => OnWindow(window =>
+    {
+        BitmapDisplayPanel panel = window.LeftPanel;
+        panel.RegionTool.Region = new(10, 20, 30, 40);
+        panel.LineTool.Line = new(new(10, 10), new(40, 50));
+        panel.PointsTool.Points = [new(10, 10)];
+        window.ClearSelectionButton.IsEnabled.Should().BeFalse("the mode is None");
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Line;
+        Click(window, window.ClearSelectionButton);
+        panel.LineTool.Line.Should().BeNull();
+        panel.RegionTool.Region.Should().NotBeNull();
+        panel.PointsTool.Points.Should().HaveCount(1);
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Region;
+        Click(window, window.ClearSelectionButton);
+        panel.RegionTool.Region.Should().BeNull();
+        panel.PointsTool.Points.Should().HaveCount(1);
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Points;
+        Click(window, window.ClearSelectionButton);
+        panel.PointsTool.Points.Should().BeEmpty();
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Custom;
+        window.ClearSelectionButton.IsEnabled.Should().BeFalse("the mode is Custom");
+    });
+
+
+    [TestMethod]
+    public Task StatusLine_DescribesTheSelection() => OnWindow(async window =>
+    {
+        await OpenBlackSquareAsync(window);
+        BitmapDisplayPanel panel = window.LeftPanel;
+        panel.PointsTool.Points = [new(5, 5), new(95, 5), new(95, 95)];
+        window.StatusText.Text.Should().NotContain("points", "no tool is in use");
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Region;
+        Press(window, 10, 20);
+        MoveHeld(window, 30, 30);
+        MoveHeld(window, 40, 60);
+        panel.RegionTool.Region.Should().BeNull("the drag has not ended");
+        window.StatusText.Text.Should().EndWith("Region X 10, Y 20, 30 × 40");
+        Release(window, 40, 60);
+        window.StatusText.Text.Should().EndWith("Region X 10, Y 20, 30 × 40");
+
+        // Moved by its middle, then given up.
+        Press(window, 25, 40);
+        MoveHeld(window, 35, 40);
+        window.StatusText.Text.Should().EndWith("Region X 20, Y 20, 30 × 40");
+        window.KeyPress(Key.Escape, RawInputModifiers.LeftMouseButton, PhysicalKey.Escape, null);
+        window.StatusText.Text.Should().EndWith("Region X 10, Y 20, 30 × 40");
+        Release(window, 35, 40);
+
+        // Set in code during a drag, which ends it.
+        Press(window, 25, 40);
+        MoveHeld(window, 35, 40);
+        panel.RegionTool.Region = new(1, 2, 3, 4);
+        window.StatusText.Text.Should().EndWith("Region X 1, Y 2, 3 × 4");
+        Release(window, 35, 40);
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Line;
+        window.StatusText.Text.Should().NotContain("Region").And.NotContain("Line");
+        Press(window, 10, 10);
+        MoveHeld(window, 40, 50);
+        window.StatusText.Text.Should().EndWith("Line 50 px");
+        Release(window, 40, 50);
+        window.StatusText.Text.Should().EndWith("Line 50 px");
+
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Points;
+        window.StatusText.Text.Should().EndWith("3 points");
+        Press(window, 50, 50);
+        window.StatusText.Text.Should().EndWith("4 points", "the press adds one");
+        Release(window, 50, 50);
+        panel.PointsTool.Points = [new(5, 5)];
+        window.StatusText.Text.Should().EndWith("1 point");
+    });
+
+
+    [TestMethod]
+    public Task CustomMode_DragDrawsACircle() => OnWindow(async window =>
+    {
+        await OpenBlackSquareAsync(window);
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Custom;
+        byte[] before = LeftPanelFrame(window);
+        Rect view = window.LeftPanel.PaintRect;
+
+        Press(window, 50, 50);
+        MoveHeld(window, 60, 50);
+        MoveHeld(window, 70, 50);
+
+        // The pointer is on the edge, so the far side is as far from the press the other way.
+        IsLit(window, 70, 50).Should().BeTrue();
+        IsLit(window, 30, 50).Should().BeTrue();
+        IsLit(window, 50, 30).Should().BeTrue();
+        IsLit(window, 50, 50).Should().BeFalse();
+        IsLit(window, 60, 50).Should().BeFalse("only the last circle is drawn");
+        window.LeftPanel.PaintRect.Should().Be(view);
+
+        Release(window, 70, 50);
+        LeftPanelFrame(window).AsSpan().SequenceEqual(before).Should().BeTrue("the circle goes when the drag ends");
+
+        // A drag that ends without a release.
+        Press(window, 50, 50);
+        MoveHeld(window, 70, 50);
+        IsLit(window, 30, 50).Should().BeTrue();
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.None;
+        IsLit(window, 30, 50).Should().BeFalse();
+        Release(window, 70, 50);
+
+        // A drag for the view.
+        window.MouseModeChoice.SelectedValue = ImageMouseMode.Custom;
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        Press(window, 50, 50);
+        window.MouseMove(OnImage(window, 50, 50) + new Point(20, 0), RawInputModifiers.LeftMouseButton);
+        window.LeftPanel.PaintRect.Should().NotBe(view, "the view was panned");
+        IsLit(window, 50, 50).Should().BeFalse();
+        IsLit(window, 45, 50).Should().BeFalse();
+        window.MouseUp(OnImage(window, 50, 50), MouseButton.Left);
+        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+    });
+
+
     private static Task OnWindow(Action<MainWindow> test) => OnWindow(window =>
     {
         test(window);
@@ -683,6 +862,63 @@ public sealed class DemoWindowTests
             Application.Current.Styles.Remove(theme);
         }
     });
+
+
+    /// <summary>
+    /// Shows a black image, 100 pixels square.
+    /// </summary>
+    private static async Task OpenBlackSquareAsync(MainWindow window)
+    {
+        using var black = new Mat(100, 100, MatType.CV_8UC3, Scalar.All(0));
+        await OpenTiffAsync(window, Encode(black));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+
+    /// <summary>
+    /// Where a position on the left panel's image is in the window.
+    /// </summary>
+    private static Point OnImage(MainWindow window, float x, float y) => window.LeftPanel.TranslatePoint(
+        window.LeftPanel.MapImageToDisplay(new System.Drawing.PointF(x, y), DisplayPixelAlign.TopLeft), window)!.Value;
+
+
+    private static void Press(MainWindow window, float x, float y)
+    {
+        window.MouseMove(OnImage(window, x, y));
+        window.MouseDown(OnImage(window, x, y), MouseButton.Left);
+    }
+
+
+    private static void MoveHeld(MainWindow window, float x, float y) =>
+        window.MouseMove(OnImage(window, x, y), RawInputModifiers.LeftMouseButton);
+
+
+    private static void Release(MainWindow window, float x, float y) =>
+        window.MouseUp(OnImage(window, x, y), MouseButton.Left);
+
+
+    private static void Click(MainWindow window, Control control)
+    {
+        Dispatcher.UIThread.RunJobs(); // It may have just been shown or enabled.
+        Point centre = CentreOf(control, window);
+        window.MouseMove(centre);
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+
+    /// <summary>
+    /// Whether something is drawn at a position on a black image.
+    /// </summary>
+    private static bool IsLit(MainWindow window, float x, float y)
+    {
+        Dispatcher.UIThread.RunJobs();
+        Point position = OnImage(window, x, y);
+        using WriteableBitmap frame = window.CaptureRenderedFrame()!;
+        byte[] pixel = ReadPixels(frame, new PixelRect((int)position.X, (int)position.Y, 1, 1));
+        return pixel.Take(3).Any(level => level > 100);
+    }
 
 
     private static Point CentreOf(Control control, Visual relativeTo) =>

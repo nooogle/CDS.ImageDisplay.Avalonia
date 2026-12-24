@@ -56,6 +56,8 @@ public partial class MainWindow : Window
         OpacitySlider.ValueChanged += (_, e) => LeftPanel.Overlays.Opacity = e.NewValue;
         HooksSwitch.IsCheckedChanged += (_, _) => UsePaintHooks(HooksSwitch.IsChecked == true);
 
+        SetUpSelection();
+
         ShowTestImage();
         UpdateStatus();
     }
@@ -486,10 +488,16 @@ public partial class MainWindow : Window
 
     private void UpdateStatus()
     {
+        string selection = DescribeSelection();
+        StatusText.Text = selection.Length == 0 ? DescribePointer() : $"{DescribePointer()}     {selection}";
+    }
+
+
+    private string DescribePointer()
+    {
         if (_pointerPanel is not { } panel)
         {
-            StatusText.Text = "Move the pointer over an image to see its position, pixel value and zoom.";
-            return;
+            return "Move the pointer over an image to see its position, pixel value and zoom.";
         }
 
         System.Drawing.PointF position = panel.MapDisplayToImage(_pointerPosition);
@@ -510,7 +518,7 @@ public partial class MainWindow : Window
         }
 
         string zoom = (panel.Zoom * 100).ToString("0.#", CultureInfo.CurrentCulture);
-        StatusText.Text = $"{label}     {pixel}     Zoom {zoom}%";
+        return $"{label}     {pixel}     Zoom {zoom}%";
     }
 
 

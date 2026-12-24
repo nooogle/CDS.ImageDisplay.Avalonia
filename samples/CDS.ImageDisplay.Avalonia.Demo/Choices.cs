@@ -1,4 +1,5 @@
 using CDS.ImageDisplay.Display;
+using CDS.ImageDisplay.Selection;
 
 namespace CDS.ImageDisplay.Demo;
 
@@ -31,6 +32,17 @@ public static class Choices
         new("Edge strength", ImageFilter.EdgeStrength),
         new("Grey", ImageFilter.Grey),
         new("Canny edges", ImageFilter.CannyEdges),
+    ];
+
+
+    /// <summary>Every mouse mode.</summary>
+    public static IReadOnlyList<Choice> MouseModes { get; } =
+    [
+        new("None: pan", ImageMouseMode.None),
+        new("Region", ImageMouseMode.Region),
+        new("Line", ImageMouseMode.Line),
+        new("Points", ImageMouseMode.Points),
+        new("Custom: circle", ImageMouseMode.Custom),
     ];
 
 

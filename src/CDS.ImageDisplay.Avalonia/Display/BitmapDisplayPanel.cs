@@ -470,6 +470,11 @@ public partial class BitmapDisplayPanel : Control
     /// <summary>
     /// Reads one pixel of the image, as it was supplied: the greyscale palette does not affect it.
     /// </summary>
+    /// <remarks>
+    /// This takes the image's own pixels, so <see cref="MapImageToDisplayScaleFactor"/> does not apply. When
+    /// that is not 1, multiply a position from <see cref="MapDisplayToImage(Point)"/> by it before rounding down
+    /// to a column and row.
+    /// </remarks>
     /// <param name="x">The column, from 0 at the left.</param>
     /// <param name="y">The row, from 0 at the top.</param>
     /// <param name="value">The pixel, or the default value if the result is <see langword="false"/>.</param>

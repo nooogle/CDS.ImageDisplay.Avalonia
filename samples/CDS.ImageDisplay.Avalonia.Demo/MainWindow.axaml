@@ -24,35 +24,52 @@
 
   <!-- The controls are bound to the left panel's properties, and the right panel to the left one's. -->
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-    <WrapPanel Margin="12,8,0,4">
-      <Button x:Name="OpenButton" Content="Open…" Click="OnOpenClick" />
-      <Button x:Name="TestImageButton" Content="Test image" Click="OnTestImageClick" />
-      <Button x:Name="SaveButton" Content="Save…" Click="OnSaveClick"
-              ToolTip.Tip="Save the left image, with any shapes shown on it, as a PNG. The text box and paint hooks are left out." />
-      <CheckBox x:Name="LiveSwitch" Content="Live"
-                ToolTip.Tip="Show moving frames, made on a worker thread"
-                IsCheckedChanged="OnLiveSwitchChanged" />
-      <CheckBox x:Name="OverlaySwitch" Content="Overlays" IsChecked="True"
-                ToolTip.Tip="Show the shapes and text drawn over the left image" />
-      <TextBlock Text="Opacity" Margin="0,0,6,0" />
-      <Slider x:Name="OpacitySlider" Width="120" Minimum="0" Maximum="1" Value="1"
-              SmallChange="0.05" LargeChange="0.25"
-              ToolTip.Tip="Fade the overlays to see the image behind them. The shapes in a saved image are faded too."
-              IsEnabled="{Binding #OverlaySwitch.IsChecked}" />
-      <CheckBox x:Name="HooksSwitch" Content="Paint hooks"
-                ToolTip.Tip="Draw a shadow behind the left image, and a line over it every 100 image pixels" />
-      <TextBlock Text="Palette" Margin="0,0,6,0" />
-      <ComboBox x:Name="PaletteChoice" Width="180"
-                ItemsSource="{x:Static demo:Choices.Palettes}"
-                SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
-                SelectedValue="{Binding #LeftPanel.GreyscalePaletteMode, Mode=TwoWay}" />
-      <CheckBox x:Name="SmoothSwitch" Content="Smooth when reduced"
-                IsChecked="{Binding #LeftPanel.SmoothWhenReduced, Mode=TwoWay}" />
-      <CheckBox x:Name="LockSwitch" Content="Lock view"
-                ToolTip.Tip="Stop the wheel, trackpad and dragging from changing the view"
-                IsChecked="{Binding #LeftPanel.IsViewLocked, Mode=TwoWay}" />
-      <CheckBox x:Name="FollowSwitch" Content="Right follows left" IsChecked="True" />
-    </WrapPanel>
+    <StackPanel Spacing="4" Margin="0,0,0,4">
+      <WrapPanel Margin="12,8,0,0">
+        <Button x:Name="OpenButton" Content="Open…" Click="OnOpenClick" />
+        <Button x:Name="TestImageButton" Content="Test image" Click="OnTestImageClick" />
+        <Button x:Name="SaveButton" Content="Save…" Click="OnSaveClick"
+                ToolTip.Tip="Save the left image, with any shapes shown on it, as a PNG. The text box and paint hooks are left out." />
+        <CheckBox x:Name="LiveSwitch" Content="Live"
+                  ToolTip.Tip="Show moving frames, made on a worker thread"
+                  IsCheckedChanged="OnLiveSwitchChanged" />
+        <CheckBox x:Name="OverlaySwitch" Content="Overlays" IsChecked="True"
+                  ToolTip.Tip="Show the shapes and text drawn over the left image" />
+        <TextBlock Text="Opacity" Margin="0,0,6,0" />
+        <Slider x:Name="OpacitySlider" Width="120" Minimum="0" Maximum="1" Value="1"
+                SmallChange="0.05" LargeChange="0.25"
+                ToolTip.Tip="Fade the overlays to see the image behind them. The shapes in a saved image are faded too."
+                IsEnabled="{Binding #OverlaySwitch.IsChecked}" />
+        <CheckBox x:Name="HooksSwitch" Content="Paint hooks"
+                  ToolTip.Tip="Draw a shadow behind the left image, and a line over it every 100 image pixels" />
+        <TextBlock Text="Palette" Margin="0,0,6,0" />
+        <ComboBox x:Name="PaletteChoice" Width="180"
+                  ItemsSource="{x:Static demo:Choices.Palettes}"
+                  SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
+                  SelectedValue="{Binding #LeftPanel.GreyscalePaletteMode, Mode=TwoWay}" />
+        <CheckBox x:Name="SmoothSwitch" Content="Smooth when reduced"
+                  IsChecked="{Binding #LeftPanel.SmoothWhenReduced, Mode=TwoWay}" />
+        <CheckBox x:Name="LockSwitch" Content="Lock view"
+                  ToolTip.Tip="Stop the wheel, trackpad and dragging from changing the view"
+                  IsChecked="{Binding #LeftPanel.IsViewLocked, Mode=TwoWay}" />
+        <CheckBox x:Name="FollowSwitch" Content="Right follows left" IsChecked="True" />
+      </WrapPanel>
+
+      <WrapPanel Margin="12,0,0,0">
+        <TextBlock Text="Mouse on the left image" Margin="0,0,6,0" />
+        <ComboBox x:Name="MouseModeChoice" Width="150"
+                  ToolTip.Tip="What dragging with the left button does. Hold Space to pan in any mode."
+                  ItemsSource="{x:Static demo:Choices.MouseModes}"
+                  SelectedValueBinding="{Binding Value, DataType=demo:Choice}"
+                  SelectedValue="{Binding #LeftPanel.MouseMode, Mode=TwoWay}" />
+        <CheckBox x:Name="LockSelectionSwitch" Content="Lock selection"
+                  ToolTip.Tip="Stop the region, line and points from being changed by hand" />
+        <CheckBox x:Name="ShowSelectionSwitch" Content="Show selection" IsChecked="True"
+                  ToolTip.Tip="Show the region, line and points. Hidden ones cannot be changed by hand." />
+        <Button x:Name="ClearSelectionButton" Content="Clear selection" IsEnabled="False"
+                ToolTip.Tip="Remove the region, the line or all the points, whichever the mouse is set to" />
+      </WrapPanel>
+    </StackPanel>
 
     <TextBlock x:Name="PaletteHint" Grid.Row="1" Margin="12,0,12,8" Opacity="0.75" TextWrapping="Wrap" />
 

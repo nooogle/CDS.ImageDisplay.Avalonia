@@ -1,19 +1,18 @@
 # CDS.ImageDisplay.Avalonia
 
 An [Avalonia](https://avaloniaui.net) panel for showing images, with zoom, pan, fitting and greyscale
-palettes, overlays drawn on the image, and a bridge that shows
+palettes, overlays drawn on the image, tools for selecting a region, a line or points, and a bridge that shows
 [OpenCvSharp5](https://github.com/shimat/opencvsharp) `Mat` images and results on it. For imaging and machine-vision apps on macOS, Windows and Linux, on .NET 10.
 
 **Work in progress.** The packages are not published yet, so for now reference the projects from source.
-Selection tools are planned.
 
 | Package | Purpose |
 |---|---|
 | `CDS.ImageDisplay.Avalonia` | `BitmapDisplayPanel`, the image panel. Does not depend on OpenCV. |
 | `CDS.ImageDisplay.Avalonia.OpenCvSharp5` | Shows a `Mat` on the panel, draws OpenCvSharp results as overlays, and converts between OpenCvSharp and `System.Drawing` geometry |
 
-The namespaces leave out "Avalonia": `CDS.ImageDisplay.Display`, `CDS.ImageDisplay.Overlays` and
-`CDS.ImageDisplay.OpenCv`.
+The namespaces leave out "Avalonia": `CDS.ImageDisplay.Display`, `CDS.ImageDisplay.Overlays`,
+`CDS.ImageDisplay.Selection` and `CDS.ImageDisplay.OpenCv`.
 
 ## Using the panel
 
@@ -149,6 +148,156 @@ result?.Save("result.png", PngBitmapEncoderOptions.Default);
 
 Line widths, crosshairs and text are in image pixels here, so they look thin and small on a large image.
 
+## Selecting
+
+`MouseMode` lets the user select part of the image with the left button. This shows a region, with a box to
+lock it:
+
+```xml
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:display="using:CDS.ImageDisplay.Display"
+        x:Class="MyApp.CropWindow">
+  <DockPanel>
+    <CheckBox DockPanel.Dock="Top" Content="Lock region"
+              IsChecked="{Binding #ImagePanel.RegionTool.IsLocked, Mode=TwoWay}" />
+    <display:BitmapDisplayPanel x:Name="ImagePanel" MouseMode="Region" />
+  </DockPanel>
+</Window>
+```
+
+`RegionChanged` is raised when the user has finished changing the region, so it is the place to crop:
+
+```csharp
+using CDS.ImageDisplay.OpenCv;
+using OpenCvSharp;
+using Window = Avalonia.Controls.Window;
+
+namespace MyApp;
+
+public partial class CropWindow : Window
+{
+    private readonly Mat _image = Cv2.ImRead("photo.jpg");
+
+    public CropWindow()
+    {
+        InitializeComponent();
+        ImagePanel.SetImage(_image);
+
+        ImagePanel.RegionTool.RegionChanged += (_, e) =>
+        {
+            if (e.Region is { } region) // Null if the user removed it.
+            {
+                using var crop = new Mat(_image, region.ToOpenCvRect());
+                Cv2.ImWrite("crop.png", crop);
+            }
+        };
+    }
+}
+```
+
+| `MouseMode` | Left drag | Left click | Right click |
+|---|---|---|---|
+| `None` | Pans | | |
+| `Region` | Draws, moves or resizes the region | Removes it, if beside it | |
+| `Line` | Draws or moves the line, or moves one end | Removes it, if beside it | |
+| `Points` | Adds or moves a numbered point | Adds a point | Removes a point |
+| `Custom` | Up to your app | Up to your app | Up to your app |
+
+- In every mode the wheel, two-finger scrolling and pinching zoom, and holding Space while dragging pans. Escape
+  cancels a drag with a selection tool.
+- The arrow keys move the region by 1 pixel, or by 10 with Ctrl or ⌘. With Shift they resize it.
+- Read or set the selection with `RegionTool.Region`, `LineTool.Line` and `PointsTool.Points`, on the UI thread
+  only. They change when a drag ends. Until then, `RegionDragging`, `LineDragging` and `PointsDragging` report
+  what is being drawn. Neither these nor the `Changed` events are raised when your code sets a selection.
+- Each tool has `IsLocked`, `IsVisible`, `LineColor` and `GrabDistance`. While a tool is locked or hidden, dragging
+  pans instead.
+- The region and the line are shown only in their own mode, and the points in every mode. None of them appears in an
+  image saved with `RenderImageWithOverlays`.
+- If the user chooses the mode from a list, give the panel the keyboard focus afterwards. Otherwise the list keeps
+  it, and Space opens the list again:
+
+```csharp
+ModeList.DropDownClosed += (_, _) => ImagePanel.Focus();
+```
+
+### Passing positions to OpenCV
+
+A region is in whole pixels, so `ToOpenCvRect` is all it needs. Points and the ends of a line can be anywhere in a
+pixel. Like overlays, they are measured from the corner of the top-left pixel, so its middle is (0.5, 0.5), but
+OpenCV calls that (0, 0). These methods convert them:
+
+| Method | Gives |
+|---|---|
+| `position.ToOpenCvPixel()` | The OpenCV pixel that a position is in, such as the one the user clicked |
+| `pixel.ToPixelCornerPointF()` | The middle of an OpenCV pixel, as a position to select or draw |
+| `positions.ToPixelCentrePoint2fArray()` | Exact positions for OpenCV, half a pixel less |
+| `positions.ToPixelCornerPointFArray()` | Exact positions from OpenCV, half a pixel more |
+
+```csharp
+Point2f[] forOpenCv = ImagePanel.PointsTool.Points.ToPixelCentrePoint2fArray();
+```
+
+### Handling the mouse yourself
+
+In `Custom` mode the left button is yours. The panel gives the pointer's position on the image, and `PaintOver` can
+draw the result. This draws a line while the button is held:
+
+```csharp
+System.Drawing.PointF? start = null;
+System.Drawing.PointF end = default;
+
+ImagePanel.MouseMode = ImageMouseMode.Custom;
+
+ImagePanel.ImagePointerPressed += (_, e) =>
+{
+    if (ImagePanel.MouseMode == ImageMouseMode.Custom && !e.IsPanning && e.Button == MouseButton.Left)
+    {
+        start = end = e.ImagePosition;
+    }
+};
+
+ImagePanel.ImagePointerMoved += (_, e) =>
+{
+    if (!e.IsPanning && start is not null)
+    {
+        end = e.ImagePosition;
+        ImagePanel.InvalidateVisual();
+    }
+};
+
+ImagePanel.ImagePointerReleased += (_, e) =>
+{
+    if (!e.IsPanning && e.Button == MouseButton.Left && start is not null)
+    {
+        // Use the line from start to e.ImagePosition here.
+        start = null;
+        ImagePanel.InvalidateVisual();
+    }
+};
+
+ImagePanel.PointerCaptureLost += (_, _) =>
+{
+    start = null;
+    ImagePanel.InvalidateVisual();
+};
+
+ImagePanel.PaintOver += (_, e) =>
+{
+    if (start is { } from)
+    {
+        e.Context.DrawLine(
+            new Pen(Brushes.Yellow, 2),
+            ImagePanel.MapImageToDisplay(from, DisplayPixelAlign.TopLeft),
+            ImagePanel.MapImageToDisplay(end, DisplayPixelAlign.TopLeft));
+    }
+};
+```
+
+- Ignore events with `IsPanning` set: the user is holding Space, and that drag is for the view.
+- A drag can end without `ImagePointerReleased`, for example if the mode changes, so handle `PointerCaptureLost` too.
+- The pointer events are raised in every mode, so check `MouseMode` if it can change.
+
 ## Choosing a native OpenCV package
 
 OpenCvSharp5 needs a native OpenCV library, which the bridge leaves the app to choose. Add one for each
@@ -172,8 +321,8 @@ headless ones leave out only `highgui`, OpenCV's own windows, which an Avalonia 
 dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 ```
 
-It shows an image with overlays beside a filtered copy, with controls for the panel's features and a live mode
-fed from a worker thread. Images that are not 8-bit, such as 16-bit and floating-point TIFFs, are stretched to 8 bits by
+It shows an image with overlays beside a filtered copy, with controls for the panel's features, selection tools on
+the left image, and a live mode fed from a worker thread. Images that are not 8-bit, such as 16-bit and floating-point TIFFs, are stretched to 8 bits by
 the demo; the libraries do not do that.
 
 ## Building

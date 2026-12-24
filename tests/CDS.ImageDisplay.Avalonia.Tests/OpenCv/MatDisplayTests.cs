@@ -60,6 +60,40 @@ public sealed class MatDisplayTests
 
 
     [TestMethod]
+    public Task SetImage_OneDimensionalMat_ShowsOneRow() => OnPanel(host =>
+    {
+        using var mat = new Mat([5], MatType.CV_8UC1, new Scalar(200));
+
+        host.Panel.SetImage(mat);
+        host.Settle();
+
+        host.Panel.ImageSize.Should().Be(new Size(5, 1));
+        host.FramePixel(100, 100).Should().Be(Color.FromArgb(255, 200, 200, 200));
+    });
+
+
+    [TestMethod]
+    public Task SetImage_OneRowSubMat_ShowsOnlyTheRegion() => OnPanel(host =>
+    {
+        using var parent = new Mat(10, 160, MatType.CV_8UC3, new Scalar(0, 0, 255));
+        using var region = new Mat(parent, new Rect(30, 4, 100, 1));
+        region.SetTo(new Scalar(10, 200, 30));
+
+        host.Panel.SetImage(region);
+        host.Settle();
+
+        host.Panel.ImageSize.Should().Be(new Size(100, 1));
+        Color expected = Color.FromArgb(255, 30, 200, 10);
+
+        // The image is fitted at zoom 2, covering (0, 99) to (200, 101).
+        foreach ((int x, int y) in new[] { (1, 99), (100, 100), (198, 100) })
+        {
+            host.FramePixel(x, y).Should().Be(expected, "the pixel at {0}, {1} is inside the region", x, y);
+        }
+    });
+
+
+    [TestMethod]
     public Task SetImage_MatDisposedStraightAfter_StillShows() => OnPanel(host =>
     {
         OnWorker(() =>

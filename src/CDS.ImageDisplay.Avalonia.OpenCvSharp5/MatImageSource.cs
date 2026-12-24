@@ -44,7 +44,11 @@ internal sealed class MatImageSource : IImageSource
 
         Width = mat.Width;
         Height = mat.Height;
-        Stride = checked((int)mat.Step());
+
+        // With one row no second row is ever read, and for a one-dimensional Mat Step() is the size
+        // of one element, not of the row. So give the length of the row: every supported type has
+        // one byte per channel.
+        Stride = Height == 1 ? Width * mat.Channels() : checked((int)mat.Step());
         Scan0 = mat.Data;
     }
 

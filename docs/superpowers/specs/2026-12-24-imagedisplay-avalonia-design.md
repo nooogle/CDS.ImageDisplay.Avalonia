@@ -102,7 +102,11 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 ### Coordinates
 
 - Image positions use `System.Drawing` types (`PointF`, `Rectangle`), which are cross-platform. Positions on the control
-  use Avalonia types (`Point`, `Rect`). The type therefore shows which space a value is in. **[call]**
+  use Avalonia types (`Point`, `Rect`). The type therefore shows which space a value is in. The one exception is a shape
+  fixed on screen, whose `System.Drawing` geometry holds control positions. **[call]**
+- Fractional image positions are always measured from the top-left corner of the top-left pixel, in every tool and event.
+  The Playground's points tool instead treats whole numbers as pixel centres, as OpenCV does. The bridge provides that
+  conversion under an explicit name, so the half-pixel shift is never silent. **[call]**
 - Mapping methods convert both ways and keep the WinForms `DisplayPixelAlign` option.
 - `MapImageToDisplayScaleFactor` is ported.
 
@@ -110,10 +114,13 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 
 - `OverlayManager` keeps its WinForms method names and parameter order: rectangle, circle, ellipse, rotated rectangle,
   donut, line, polygon, crosshair, text and the text panel.
-- Colours are `System.Drawing.Color`. `DashStyle` becomes the library's own enum with the same member names. Playground
-  scripts should then need little more than a changed `using` line. **[call]**
+- Colours are `System.Drawing.Color`. `DashStyle`, `LineCap` and `FontStyle` are Windows-only, so they become the
+  library's own enums with the same member names. Playground scripts should then need little more than a changed `using` line. **[call]**
 - Shapes can be added from any thread. `BeginUpdate` groups changes so a half-built set is never painted.
-- Shapes scale with the image or stay fixed on screen, as `MappingMode` does now.
+- Shape positions follow the image. Line widths, crosshair arms, text, selection handles and grab distances keep a
+  constant size on screen, as the WinForms code does. (Some of its comments wrongly say "in image pixels".)
+- Those on-screen sizes are in Avalonia units, so they look the same size at any screen scale, and overlays are always
+  anti-aliased. The three WinForms options for this are not ported. **[call]**
 - Each panel owns its overlays through an `Overlays` property, rather than a separate component being attached. **[call]**
 - Paint-over and paint-under hooks give apps an Avalonia `DrawingContext`.
 
@@ -128,13 +135,20 @@ moves the Playground's `ImagePanel` design into the library, since every app nee
 - **Custom:** the app receives pointer events already mapped to image coordinates.
 
 Each tool raises one event during a drag and another when it finishes. Each can be locked, hidden, cleared and set from
-code. Wheel zoom and spacebar panning work in every mode.
+code. For points, the during-drag event, locking and hiding are new. Wheel zoom and spacebar panning work whichever tool
+is active.
+
+## Pixel readout
+
+The library provides a way to read the original value of the pixel under the pointer, before any palette is applied.
+Status bars, titles and image-format text stay in the app. **[call]**
 
 ## OpenCvSharp5 bridge
 
 - `SetImage(Mat)` for `CV_8UC1`, `CV_8UC3` and `CV_8UC4`. Other types throw `NotSupportedException`, as they do now.
 - Overlay methods that take OpenCvSharp points, rectangles and rotated rectangles, matching the current bridge.
 - Conversions between OpenCvSharp and `System.Drawing` geometry types.
+- The `mat.Show()` and `mat.ShowWithHistogram()` viewer windows are left for later. **[call]**
 
 ## Reference behaviour
 
@@ -148,7 +162,8 @@ Where this document is silent, the WinForms code decides:
 
 - Port the existing tests along with the logic they cover.
 - Drive the real control through Avalonia's headless mode with Skia, checking rendered pixels and simulated input.
-  `CDS.CSharpScript2.Avalonia.UITests` is the working example, including its two documented traps.
+  `CDS.CSharpScript2.Avalonia.UITests` is the working example, including its two documented traps. It is on
+  `origin/master`; pull the local checkout first, as it is well behind.
 - Cover screen scales of 1, 1.5 and 2.
 - CI builds and tests on macOS, Windows and Linux. **[call]**
 - Check by hand on a real Mac and a real Windows PC before 1.0.

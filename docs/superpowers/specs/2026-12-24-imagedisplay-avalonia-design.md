@@ -1,0 +1,182 @@
+# CDS.ImageDisplay.Avalonia: design
+
+Status: draft for approval, 2026-12-24.
+
+Items marked **[call]** are the author's proposals. Everything else was decided with Jon.
+
+## Intent
+
+Jon wants to build image, image-processing and graphics apps on the Mac that also run elsewhere, on .NET 10.
+The existing `CDS.ImageDisplay.WinForms` package does the display side of this well, but only on Windows.
+This repo is a new set of Avalonia libraries that does the same job across platforms.
+
+The first app to use it will be a new Avalonia version of the OpenCvSharp Playground, on OpenCvSharp5.
+
+## Goals
+
+1. A reusable Avalonia control that shows an image with zoom, pan, overlays and selection tools.
+2. A bridge package that makes the control easy to use with OpenCvSharp5.
+3. Runs on macOS, Windows and Linux.
+4. Familiar to anyone who knows the WinForms library.
+
+## Non-goals
+
+- Changing `CDS.ImageDisplay.WinForms` or `CDS.ImageDisplay.OpenCvSharp4`. Commercial apps depend on them.
+- Sharing code with those packages. Logic is copied and then owned here.
+- Being a general Avalonia toolkit. A settings grid, docking and so on belong elsewhere.
+- .NET Framework, .NET 8, mobile or browser support.
+
+## This would be a failure if
+
+- anything here altered, or risked releasing, the WinForms packages;
+- the control only worked well inside the Playground;
+- it built on the Mac but behaved differently on Windows.
+
+## Constraints
+
+- `Docs/project-standards.md` in the `dev-central` root applies: MinVer, lowercase `v` tags, central package
+  management, `net10.0`, `global.json`, Dependabot and NuGet audit.
+- Avalonia 12.2.x and OpenCvSharp5 5.1.x are the starting versions.
+- British English in comments, docs and UI text; standard .NET naming for identifiers.
+
+## Approaches considered
+
+**How to obtain the logic shared with WinForms**
+
+| Approach | Trade-off |
+|---|---|
+| **Port into new libraries (chosen)** | WinForms is untouched and the new API is clean. Some bugs may need fixing twice. |
+| Shared core package | One copy of the logic, but a published API used by commercial apps must be reworked first. |
+
+**Where it lives**
+
+| Approach | Trade-off |
+|---|---|
+| Inside the `CDS.ImageDisplay` repo | Needs a second tag scheme to stop its releases publishing the WinForms package. |
+| **New repo, control and bridge together (chosen)** | One tag scheme. An OpenCvSharp5 update also gives the control a new version. |
+| New repo for each package | Independent versions, but many changes need two releases. |
+
+## Repo contents
+
+| Project | Purpose | Published |
+|---|---|---|
+| `CDS.ImageDisplay.Avalonia` | Control, overlays, selection tools. No OpenCV dependency. | Yes |
+| `CDS.ImageDisplay.Avalonia.OpenCvSharp5` | `Mat` display and conversion helpers | Yes |
+| Demo app | Shows every feature; the place to check behaviour by hand | No |
+| Tests | Unit tests plus headless Avalonia UI tests | No |
+
+- One tag, such as `v0.1.0`, releases both packages at the same version.
+- The bridge depends on the managed `OpenCvSharp5` package only. Apps choose their own native runtime package. **[call]**
+- Namespaces leave out "Avalonia", for example `CDS.ImageDisplay.Display`, `CDS.ImageDisplay.Overlays` and
+  `CDS.ImageDisplay.Selection`. With it, `Avalonia.Rect` fails to compile inside the library (tested).
+
+## The control
+
+`BitmapDisplayPanel` is an Avalonia control. The name is kept from WinForms. **[call]**
+
+### Images
+
+- The main input is `SetImage(IImageSource?)`: width, height, stride, pixel format and a pointer to the first row.
+  Negative and unpadded strides and views into larger buffers are supported, as in WinForms.
+- `PixelFormat` is the library's own enum. The first release has 8-bit grey, 24-bit BGR and 32-bit BGRA.
+- `SetImage(Avalonia.Media.Imaging.Bitmap?)` is a convenience, and `ClearImage()` removes the image.
+- Pixels are copied before `SetImage` returns, so the caller can reuse or dispose its buffer at once.
+- `SetImage` can be called from any thread. If several images arrive before a repaint, only the latest is shown.
+- Internally, pixels are held in a `WriteableBitmap` in BGRA, reused while the size is unchanged.
+- Greyscale palettes are applied during the copy. Every existing `GreyscalePaletteMode` is ported. Changing palette
+  must update the displayed image without another `SetImage`, so the 8-bit source is kept. **[call]**
+
+### View
+
+- Display modes are `FitToWindowCentred`, `ActualSizeCentred` and `Free`, with the WinForms zoom limits and snap to 1.
+- **Zoom is measured in physical screen pixels.** At zoom 1, one image pixel covers one screen pixel, including on a
+  Retina display. **[call]**
+- Enlarged images are drawn with hard pixel edges. Reduced images are smoothed, with an option to turn that off. The
+  WinForms "smooth when idle" timer is only ported if smoothing proves too slow while panning. **[call]**
+- The mouse wheel zooms about the pointer. On a trackpad, two-finger scrolling and pinching also zoom, in proportion to
+  the gesture. **[call]**
+- Dragging with the left button pans, in the modes where WinForms allows it. Holding the spacebar always pans.
+- One panel can follow another's pan and zoom, as the Playground's four slots need.
+- Zoom, display mode, palette and smoothing are Avalonia properties, so they can be bound and styled in XAML.
+
+### Coordinates
+
+- Image positions use `System.Drawing` types (`PointF`, `Rectangle`), which are cross-platform. Positions on the control
+  use Avalonia types (`Point`, `Rect`). The type therefore shows which space a value is in. **[call]**
+- Mapping methods convert both ways and keep the WinForms `DisplayPixelAlign` option.
+- `MapImageToDisplayScaleFactor` is ported.
+
+## Overlays
+
+- `OverlayManager` keeps its WinForms method names and parameter order: rectangle, circle, ellipse, rotated rectangle,
+  donut, line, polygon, crosshair, text and the text panel.
+- Colours are `System.Drawing.Color`. `DashStyle` becomes the library's own enum with the same member names. Playground
+  scripts should then need little more than a changed `using` line. **[call]**
+- Shapes can be added from any thread. `BeginUpdate` groups changes so a half-built set is never painted.
+- Shapes scale with the image or stay fixed on screen, as `MappingMode` does now.
+- Each panel owns its overlays through an `Overlays` property, rather than a separate component being attached. **[call]**
+- Paint-over and paint-under hooks give apps an Avalonia `DrawingContext`.
+
+## Selection tools
+
+One tool is active at a time, chosen by a `MouseMode` property: none, region of interest, line, points or custom. This
+moves the Playground's `ImagePanel` design into the library, since every app needs it. **[call]**
+
+- **Region:** draw, move and resize one rectangle. Arrow keys nudge it; Shift with arrows resizes it.
+- **Line:** draw, move and re-end one line.
+- **Points:** add, move and remove numbered points.
+- **Custom:** the app receives pointer events already mapped to image coordinates.
+
+Each tool raises one event during a drag and another when it finishes. Each can be locked, hidden, cleared and set from
+code. Wheel zoom and spacebar panning work in every mode.
+
+## OpenCvSharp5 bridge
+
+- `SetImage(Mat)` for `CV_8UC1`, `CV_8UC3` and `CV_8UC4`. Other types throw `NotSupportedException`, as they do now.
+- Overlay methods that take OpenCvSharp points, rectangles and rotated rectangles, matching the current bridge.
+- Conversions between OpenCvSharp and `System.Drawing` geometry types.
+
+## Reference behaviour
+
+Where this document is silent, the WinForms code decides:
+
+- `CDS.ImageDisplay`: `BitmapDisplay/`, `Overlays/`, `RegionOfInterest/SingleROIManager.cs`, `LineSelection/`
+- `CDS.ImageDisplay.OpenCvSharp4`: the bridge
+- `CDS.OpenCvSharpPlayground`: `src/CDS.OpenCvSharpPlayground.Controls/`, for mouse modes and points
+
+## Testing
+
+- Port the existing tests along with the logic they cover.
+- Drive the real control through Avalonia's headless mode with Skia, checking rendered pixels and simulated input.
+  `CDS.CSharpScript2.Avalonia.UITests` is the working example, including its two documented traps.
+- Cover screen scales of 1, 1.5 and 2.
+- CI builds and tests on macOS, Windows and Linux. **[call]**
+- Check by hand on a real Mac and a real Windows PC before 1.0.
+
+## Order of work
+
+1. Repo setup, then the control showing an image with zoom, pan, palettes and the `Mat` bridge.
+2. Overlays and paint hooks.
+3. Selection tools.
+4. Release `0.x` packages for the Playground to use.
+5. Release 1.0 once the Playground has proved the API.
+
+## Later, not in the first release
+
+- Freehand annotations, multiple regions of interest, image list panel, histogram.
+- 16-bit and floating-point images. Avalonia draws these with its own brightness scaling (float 0.5 appeared as 186, not
+  128), so the library must define the range itself.
+
+## Related work, designed separately
+
+- **`CDS.OpenCvSharp5Playground`:** new repo; the four-slot Playground app. It includes the settings grid.
+- **`CDS.CSharpScript2.AvaloniaEditor`:** must be published to NuGet before the Playground can use it as a package.
+
+## Needs Jon
+
+- Create the GitHub repo and approve its first push.
+- Add a NuGet trusted publishing policy for the new repo before the first release.
+
+## Left to the builder
+
+Internal structure, file layout, drawing caches, test organisation, and the demo app's appearance.

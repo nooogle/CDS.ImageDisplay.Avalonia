@@ -44,7 +44,7 @@ internal sealed class VirtualDisplay
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Clamped to the range 0.01 to 100.0. Default is 1.0. This does not affect
+    /// Clamped to the range 0.01 to 100.0. NaN is ignored. Default is 1.0. This does not affect
     /// drawing of the image itself, only clients that use the coordinate-mapping functions.
     /// </para>
     /// <para>
@@ -56,7 +56,12 @@ internal sealed class VirtualDisplay
     public float MapImageToDisplayScaleFactor
     {
         get => _mapImageToDisplayScaleFactor;
-        set => _mapImageToDisplayScaleFactor = Math.Max(0.01f, Math.Min(100.0f, value));
+
+        set
+        {
+            // Clamping would let NaN through, and every position mapped with it would be NaN too.
+            if (!float.IsNaN(value)) { _mapImageToDisplayScaleFactor = Math.Max(0.01f, Math.Min(100.0f, value)); }
+        }
     }
 
 

@@ -154,13 +154,13 @@ public sealed class RegionTool : SelectionTool
             _ => default,
         };
 
-        if (direction == default || modifiers.HasFlag(KeyModifiers.Alt) || !CanEdit || _region is not { } region)
-        {
-            return false;
-        }
+        if (direction == default || modifiers.HasFlag(KeyModifiers.Alt) || !CanEdit) { return false; }
 
-        // During a drag the key is used up, so that it does not move the keyboard focus instead.
+        // During a drag, even of the first region, the key is used up, so that it does not move the keyboard focus
+        // instead.
         if (IsDragging) { return true; }
+
+        if (_region is not { } region) { return false; }
 
         int step = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 ? 10 : 1;
         int x = direction.X * step;

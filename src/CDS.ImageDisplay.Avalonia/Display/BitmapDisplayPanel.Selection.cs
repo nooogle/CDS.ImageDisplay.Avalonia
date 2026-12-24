@@ -139,7 +139,7 @@ public partial class BitmapDisplayPanel
         base.OnKeyDown(e);
 
         // Here the spacebar is for panning, so it must not also scroll or click something further out.
-        if (e.Key == Key.Space && MouseMode != ImageMouseMode.None)
+        if (IsPanningKey(e) && MouseMode != ImageMouseMode.None)
         {
             e.Handled = true;
         }
@@ -148,6 +148,14 @@ public partial class BitmapDisplayPanel
             e.Handled = true;
         }
     }
+
+
+    /// <summary>
+    /// Whether a key press is the spacebar, alone or with Shift. With another modifier it is a shortcut: Alt+Space
+    /// opens the window's menu on Windows, and the key's release may then never arrive.
+    /// </summary>
+    private static bool IsPanningKey(KeyEventArgs e) =>
+        e.Key == Key.Space && (e.KeyModifiers & (KeyModifiers.Alt | KeyModifiers.Control | KeyModifiers.Meta)) == 0;
 
 
     private static bool CoerceFocusable(AvaloniaObject panel, bool value) =>
@@ -188,10 +196,11 @@ public partial class BitmapDisplayPanel
     /// </summary>
     private void TellToolsTheImageSize()
     {
-        Size size = MappedImageSize();
-        RegionTool.SetImageSize(size);
-        LineTool.SetImageSize(size);
-        PointsTool.SetImageSize(size);
+        // Read afresh for each, because clipping a selection raises its property change, and a handler of that may
+        // set another image.
+        RegionTool.SetImageSize(MappedImageSize());
+        LineTool.SetImageSize(MappedImageSize());
+        PointsTool.SetImageSize(MappedImageSize());
     }
 
 
@@ -306,7 +315,7 @@ public partial class BitmapDisplayPanel
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space)
+        if (IsPanningKey(e))
         {
             // Only watched: the key still belongs to whatever has the focus.
             SetSpaceHeld(true);
@@ -324,6 +333,7 @@ public partial class BitmapDisplayPanel
 
     private void OnWindowKeyUp(object? sender, KeyEventArgs e)
     {
+        // Whatever modifiers are held by now.
         if (e.Key == Key.Space) { SetSpaceHeld(false); }
     }
 

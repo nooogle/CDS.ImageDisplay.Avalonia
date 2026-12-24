@@ -340,6 +340,59 @@ public sealed class MouseModeTests
 
 
     [TestMethod]
+    [DataRow(RawInputModifiers.Shift, true)]
+    [DataRow(RawInputModifiers.Alt, false)]
+    [DataRow(RawInputModifiers.Control, false)]
+    [DataRow(RawInputModifiers.Meta, false)]
+    public Task Space_WithAModifier_PansOnlyWithShift(RawInputModifiers modifiers, bool pans) => OnPanel(ImageMouseMode.Custom, host =>
+    {
+        host.Panel.Focus().Should().BeTrue();
+        bool? handled = null;
+        host.Window.AddHandler(InputElement.KeyDownEvent, (_, e) => handled = e.Handled, RoutingStrategies.Bubble, handledEventsToo: true);
+        List<ImagePointerEventArgs> events = Collect(host.Panel);
+
+        SpaceDown(host, modifiers);
+        DragBy(host, s_distance);
+
+        events.Should().HaveCount(4).And.OnlyContain(e => e.IsPanning == pans);
+        handled.Should().Be(pans, "the key is used only for panning");
+    });
+
+
+    [TestMethod]
+    public Task Space_ReleasedWithAModifier_StopsPanning() => OnPanel(ImageMouseMode.Custom, host =>
+    {
+        SpaceDown(host);
+        SpaceUp(host, RawInputModifiers.Alt);
+        List<ImagePointerEventArgs> events = Collect(host.Panel);
+
+        DragBy(host, s_distance);
+
+        events.Should().HaveCount(4).And.OnlyContain(e => !e.IsPanning);
+    });
+
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task PanelRemovedDuringAPan_RaisesNoReleaseWhenItIsBack(bool locked) => OnPanel(ImageMouseMode.None, host =>
+    {
+        host.Panel.IsViewLocked = locked;
+        host.Window.MouseDown(s_start, MouseButton.Left);
+        host.Window.Content = null;
+        host.Settle();
+        host.Window.MouseUp(s_start, MouseButton.Left);
+        host.Window.Content = host.Panel;
+        host.Settle();
+        List<string> log = Record(host.Panel);
+
+        host.Window.MouseMove(s_start);
+
+        log.Should().Equal("Moved None");
+    });
+
+
+    [TestMethod]
     public Task Space_WindowDeactivated_IsForgotten() => OnPanel(ImageMouseMode.Custom, host =>
     {
         Rect before = host.Panel.PaintRect;
@@ -619,12 +672,12 @@ public sealed class MouseModeTests
     }
 
 
-    private static void SpaceDown(PanelHost host) =>
-        host.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+    private static void SpaceDown(PanelHost host, RawInputModifiers modifiers = RawInputModifiers.None) =>
+        host.Window.KeyPress(Key.Space, modifiers, PhysicalKey.Space, " ");
 
 
-    private static void SpaceUp(PanelHost host) =>
-        host.Window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+    private static void SpaceUp(PanelHost host, RawInputModifiers modifiers = RawInputModifiers.None) =>
+        host.Window.KeyRelease(Key.Space, modifiers, PhysicalKey.Space, " ");
 
 
     /// <summary>Raises the window's event as the platform does, through its private handler.</summary>

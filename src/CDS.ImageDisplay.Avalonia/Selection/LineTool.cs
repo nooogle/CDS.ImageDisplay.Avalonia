@@ -76,6 +76,9 @@ public sealed class LineTool : SelectionTool
     /// limited when one arrives.
     /// </para>
     /// <para>
+    /// A line set from code can have zero length.
+    /// </para>
+    /// <para>
     /// Setting it cancels a drag in progress, even if the value is the one it has.
     /// </para>
     /// <para>

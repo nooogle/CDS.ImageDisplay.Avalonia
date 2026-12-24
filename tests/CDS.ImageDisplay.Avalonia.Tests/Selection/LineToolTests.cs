@@ -193,6 +193,27 @@ public sealed class LineToolTests
 
 
     [TestMethod]
+    public Task Line_WithEqualEnds_IsDrawnAndCanBePulledApart() => OnPanel(host =>
+    {
+        var place = new PointF(50, 50);
+        var dot = new ImageLine(place, place);
+        host.Panel.LineTool.Line = dot;
+        host.Settle();
+
+        host.Panel.LineTool.Line.Should().Be(dot);
+        host.FramePixel(100, 100).Should().Be(s_lineColor);
+        host.FramePixel(110, 110).Should().Be(s_black);
+
+        // The start is on top, so it goes first and uncovers the end.
+        Drag(host, new Point(100, 100), new Point(140, 160));
+        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(70, 80), place));
+
+        Drag(host, new Point(100, 100), new Point(60, 100));
+        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(70, 80), new PointF(30, 50)));
+    });
+
+
+    [TestMethod]
     public Task Drag_TheMiddle_MovesBothEnds() => WithLine(host =>
     {
         // 4 units beside the line, which must not jump to the pointer.

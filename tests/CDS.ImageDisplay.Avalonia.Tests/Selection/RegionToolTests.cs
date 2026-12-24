@@ -239,6 +239,46 @@ public sealed class RegionToolTests
 
 
     [TestMethod]
+    public Task Region_ClippingItSetsAnotherImage_EveryToolHasTheLastSize() => OnPanel(host =>
+    {
+        BitmapDisplayPanel panel = host.Panel;
+        panel.RegionTool.Region = new Rectangle(10, 10, 85, 85);
+        panel.RegionTool.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == RegionTool.RegionProperty && panel.ImageSize.Width == 80) { SetImage(panel, 40, 40); }
+        };
+
+        SetImage(panel, 80, 80);
+
+        var size = new System.Drawing.Size(40, 40);
+        panel.ImageSize.Should().Be(size);
+        panel.RegionTool.ImageSize.Should().Be(size);
+        panel.LineTool.ImageSize.Should().Be(size);
+        panel.PointsTool.ImageSize.Should().Be(size);
+
+        panel.LineTool.Line = new ImageLine(new PointF(5, 5), new PointF(70, 70));
+        float last = MathF.BitDecrement(40);
+        panel.LineTool.Line.Should().Be(new ImageLine(new PointF(5, 5), new PointF(last, last)));
+    });
+
+
+    [TestMethod]
+    public Task ScaleFactor_NaN_IsIgnored() => OnPanel(host =>
+    {
+        host.Panel.MapImageToDisplayScaleFactor = 0.5f;
+        host.Panel.RegionTool.Region = s_region;
+        var line = new ImageLine(new PointF(10, 20), new PointF(150, 160));
+        host.Panel.LineTool.Line = line;
+
+        host.Panel.MapImageToDisplayScaleFactor = float.NaN;
+
+        host.Panel.MapImageToDisplayScaleFactor.Should().Be(0.5f);
+        host.Panel.RegionTool.Region.Should().Be(s_region);
+        host.Panel.LineTool.Line.Should().Be(line);
+    });
+
+
+    [TestMethod]
     public Task Region_BoundTwoWay_ReturnsTheClippedValue() => OnPanel(host =>
     {
         var model = new ViewModel();
@@ -488,10 +528,13 @@ public sealed class RegionToolTests
 
     // Dashes and curves that grow with the zoom once took Avalonia seconds to draw.
     [TestMethod]
-    [DataRow(1.0)]
-    [DataRow(1.5)]
-    [DataRow(2.0)]
-    public Task Zoom200_LargeImage_IsDrawnQuickly(double scale) => HeadlessTestSession.RunAsync(() =>
+    [DataRow(1.0, false)]
+    [DataRow(1.5, false)]
+    [DataRow(2.0, false)]
+    [DataRow(1.0, true)]
+    [DataRow(1.5, true)]
+    [DataRow(2.0, true)]
+    public Task Zoom200_LargeImage_IsDrawnQuickly(double scale, bool rightEdge) => HeadlessTestSession.RunAsync(() =>
     {
         const int width = 12_000;
         const int height = 9_000;
@@ -502,8 +545,9 @@ public sealed class RegionToolTests
         host.Panel.MouseMode = ImageMouseMode.Region;
         host.Panel.RegionTool.Region = new Rectangle(1, 1, width - 2, height - 2);
 
-        // Zooms in on a place on the left edge, a quarter of the way down, and pans that to the middle.
-        var edge = new PointF(1, height / 4);
+        // Zooms in on a place on the left or right edge, a quarter of the way down, and pans that to the middle.
+        // The right edge is where coordinates are largest.
+        var edge = new PointF(rightEdge ? width - 1 : 1, height / 4);
         var middle = new Point(PanelSide / 2, PanelSide / 2);
         Point start = host.Panel.MapImageToDisplay(edge, DisplayPixelAlign.TopLeft);
         host.Panel.ZoomAbout(start, 1e6).Should().BeTrue();

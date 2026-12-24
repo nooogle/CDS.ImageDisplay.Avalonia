@@ -363,7 +363,7 @@ public partial class BitmapDisplayPanel : Control
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Clamped to the range 0.01 to 100. The default is 1. This does not affect how the image is
+    /// Clamped to the range 0.01 to 100. NaN is ignored. The default is 1. This does not affect how the image is
     /// drawn, only the mapping methods, the positions and sizes of <see cref="Overlays"/>, and the
     /// selection tools, which are clipped to the image again when this changes.
     /// </para>
@@ -592,6 +592,9 @@ public partial class BitmapDisplayPanel : Control
             StopWatchingKeys(_topLevel);
             _topLevel = null;
         }
+
+        // The button's release will not reach this panel, and must not be reported if the panel is added back.
+        _panningPointer = null;
 
         Follow(null);
         base.OnDetachedFromVisualTree(e);

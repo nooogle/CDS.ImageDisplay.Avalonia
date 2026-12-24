@@ -645,14 +645,19 @@ public sealed class RegionToolInputTests
 
 
     [TestMethod]
-    public Task Arrows_DuringADrag_DoNothing() => WithRegion(host =>
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task Arrows_DuringADrag_DoNothing(bool hadARegion) => OnPanel(host =>
     {
+        Rectangle? before = hadARegion ? s_region : null;
+        host.Panel.RegionTool.Region = before;
+        host.Settle();
         Log log = Listen(host);
         host.Window.MouseDown(s_from, MouseButton.Left);
         Move(host, new Point(150, 70));
 
-        PressKey(host, Key.Left);
-        host.Panel.RegionTool.Region.Should().Be(s_region);
+        PressKey(host, Key.Left).Should().BeTrue("the key must not move the keyboard focus");
+        host.Panel.RegionTool.Region.Should().Be(before);
         Move(host, s_to);
         Release(host, s_to);
 

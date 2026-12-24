@@ -87,7 +87,7 @@ public static class OverlayManagerExtensions
         float lineWidth = 1f,
         Color? fillColor = null,
         DashStyle lineStyle = DashStyle.Solid)
-        => NotNull(overlays).AddCircle(centre.ToCorner(), radius, lineColor, lineWidth, fillColor, lineStyle);
+        => NotNull(overlays).AddCircle(centre.ToPixelCornerPointF(), radius, lineColor, lineWidth, fillColor, lineStyle);
 
 
     /// <summary>
@@ -194,7 +194,7 @@ public static class OverlayManagerExtensions
         Color? lineColor = null,
         float lineWidth = 1f,
         DashStyle lineStyle = DashStyle.Solid)
-        => NotNull(overlays).AddLine(start.ToCorner(), end.ToCorner(), lineColor, lineWidth, lineStyle);
+        => NotNull(overlays).AddLine(start.ToPixelCornerPointF(), end.ToPixelCornerPointF(), lineColor, lineWidth, lineStyle);
 
 
     /// <summary>
@@ -243,7 +243,7 @@ public static class OverlayManagerExtensions
         ArgumentNullException.ThrowIfNull(overlays);
         ArgumentNullException.ThrowIfNull(points);
 
-        overlays.AddPolygon(points.Select(point => point.ToCorner()), lineColor, lineWidth, fillColor, lineStyle);
+        overlays.AddPolygon(points.Select(point => point.ToPixelCornerPointF()), lineColor, lineWidth, fillColor, lineStyle);
     }
 
 
@@ -296,7 +296,7 @@ public static class OverlayManagerExtensions
         Color? lineColor = null,
         float lineWidth = 1f,
         DashStyle lineStyle = DashStyle.Solid)
-        => NotNull(overlays).AddCrosshair(centre.ToCorner(), length, centreGap, lineColor, lineWidth, lineStyle);
+        => NotNull(overlays).AddCrosshair(centre.ToPixelCornerPointF(), length, centreGap, lineColor, lineWidth, lineStyle);
 
 
     /// <summary>
@@ -373,9 +373,6 @@ public static class OverlayManagerExtensions
         string fontName = "Arial",
         FontStyle fontStyle = FontStyle.Regular)
         => NotNull(overlays).AddText(text, location.ToDrawingPointF(), color, fontSize, fontName, fontStyle);
-
-
-    private static System.Drawing.PointF ToCorner(this Point point) => new Point2f(point.X, point.Y).ToPixelCornerPointF();
 
 
     private static OverlayManager NotNull(OverlayManager overlays)

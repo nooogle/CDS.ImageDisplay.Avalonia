@@ -37,4 +37,13 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
 
+  <!-- What nuget.org shows. Each library adds its own title, description and tags. -->
+  <PropertyGroup>
+    <PackageProjectUrl>https://github.com/nooogle/CDS.ImageDisplay.Avalonia</PackageProjectUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
 </Project>

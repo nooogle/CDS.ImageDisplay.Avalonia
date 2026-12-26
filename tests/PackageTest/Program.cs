@@ -15,6 +15,10 @@ internal static class Program
     public static bool StayOpen { get; private set; }
 
 
+    /// <summary>Whether the checks have finished. If not, the test has failed, however the app ended.</summary>
+    public static bool HasFinished { get; set; }
+
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -29,7 +33,11 @@ internal static class Program
 
         try
         {
-            return AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace().StartWithClassicDesktopLifetime(args);
+            int exitCode = AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace().StartWithClassicDesktopLifetime(args);
+            if (HasFinished) { return exitCode; }
+
+            Console.WriteLine("FAIL: The window closed before the checks had finished.");
+            return 1;
         }
         catch (Exception exception)
         {

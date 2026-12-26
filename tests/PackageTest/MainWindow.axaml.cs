@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         Console.WriteLine($"OpenCV {Cv2.GetVersionString()}");
 
         List<string> faults = [.. CheckPicture(), .. CheckRegion()];
+        Program.HasFinished = true;
         Console.WriteLine(faults.Count == 0 ? "PASS" : $"FAIL: {string.Join(" ", faults)}");
 
         if (!Program.StayOpen && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

@@ -193,6 +193,33 @@ public sealed class LineToolTests
 
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task Drag_AnEndIntoTheOthersPixel_KeepsTheLastLine(bool isStart) => OnPanel(host =>
+    {
+        var left = new PointF(50.5f, 50.5f);
+        var right = new PointF(53.5f, 50.5f);
+        host.Panel.Zoom = 20;
+        host.Panel.LineTool.Line = new ImageLine(left, right);
+        host.Settle();
+        Log log = Listen(host);
+        Point OnPanelAt(float x) => host.Panel.MapImageToDisplay(new PointF(x, 50.5f), DisplayPixelAlign.TopLeft);
+
+        host.Window.MouseDown(OnPanelAt(isStart ? 50.5f : 53.5f), MouseButton.Left);
+        Move(host, OnPanelAt(isStart ? 52.5f : 51.5f));
+        Move(host, OnPanelAt(isStart ? 53.2f : 50.8f));
+        Release(host, OnPanelAt(isStart ? 53.2f : 50.8f));
+
+        ImageLine expected = isStart
+            ? new ImageLine(new PointF(52.5f, 50.5f), right)
+            : new ImageLine(left, new PointF(51.5f, 50.5f));
+        host.Panel.LineTool.Line.Should().Be(expected);
+        log.Dragging.Should().Equal(expected);
+        log.Changed.Should().Equal(expected);
+    });
+
+
+    [TestMethod]
     public Task Drag_ALineSetBetweenPixels_MovesItByWholePixels() => OnPanel(host =>
     {
         var line = new ImageLine(new PointF(10.25f, 20.75f), new PointF(60.125f, 20.75f));

@@ -160,13 +160,17 @@ public sealed class LineTool : SelectionTool
         PointF start = mapping.MapBack(position);
         Grip? grip = GripAt(position, mapping);
 
+        // An end dragged onto the other would leave no line, so the line stays as it last was. Only a click elsewhere
+        // removes it.
+        ImageLine? last = _line;
+
         return new SelectionDrag<ImageLine?>(
             position,
             CursorFor(grip),
             original: _line,
             clicked: grip is null ? null : _line,
             follow: _line is { } line && grip is { } held
-                ? pointer => Move(line, held, pointer.X - start.X, pointer.Y - start.Y)
+                ? pointer => last = Move(line, held, pointer.X - start.X, pointer.Y - start.Y) ?? last
                 : pointer => CoversImage(start, pointer) ? Between(PixelCentre(start), PixelCentre(pointer)) : _line,
             report: dragged => LineDragging?.Invoke(this, new LineEventArgs(dragged)),
             commit: ChangeByUser);

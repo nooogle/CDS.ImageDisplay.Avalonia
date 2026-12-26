@@ -14,6 +14,16 @@
 
 "(tested)" marks behaviour checked by experiment on this Mac on 2026-12-26, in scratch clones with .NET SDK 10.0.405.
 
+## Progress
+
+Tasks 1 to 6 were done on 2026-12-26, on `feat/first-release` and PR #4. Differences from the plan:
+
+- **Task 2:** `/artifacts/` was not added to `.gitignore`, because `artifacts/` was already there.
+- **Task 4:** a real window opened on all three of GitHub's platforms, so the headless fallback was not needed.
+- **Task 5:** the two `.nupkg` pushes have `--no-symbols`. Without it, `dotnet` also pushes the `.snupkg` beside each one.
+- **Task 3:** after the review, the package test also fails if its window closes before the checks have finished.
+- **J1 and J5** were applied with `gh` on 2026-12-26.
+
 ## Where things stand (checked 2026-12-26)
 
 - Stages 1 to 3 are on `master` at 8c17950, and CI passed there on all three platforms. All 889 tests pass locally in Release.
@@ -125,15 +135,15 @@ internal static System.Drawing.PointF ToDrawingPointF(this Point2f point);
 internal static Point2f ToOpenCvPoint2f(this System.Drawing.PointF point);
 ```
 
-- [ ] **Step 1: Write the tests**, by reflection:
+- [x] **Step 1: Write the tests**, by reflection:
   - `PixelValue_HasNoPublicConstructorOrDeconstruct`: `GetConstructors()` is empty and `GetMethod("Deconstruct")` is null.
   - `UnshiftedPointConversions_AreNotPublic`: `DrawingConversionExtensions` has no public `ToDrawingPointF` or `ToOpenCvPoint2f`.
   - `MapImageToDisplay_AlignDefaultsToTopLeft`: `DefaultValue` of the `align` parameter of both overloads that have one.
   - `Control_DoesNotReferenceOpenCvSharp`: `typeof(BitmapDisplayPanel).Assembly.GetReferencedAssemblies()` has no name starting `OpenCvSharp`.
-- [ ] **Step 2: Run them.** `dotnet test --project tests/CDS.ImageDisplay.Avalonia.Tests --filter "FullyQualifiedName~PublicApiTests"`. Expected: the first three fail, the last passes.
-- [ ] **Step 3: Make the changes**, and correct the three comments listed under "Public API". The two conversions stay as internal methods, because `AddText` uses one and the existing tests use both. Remove the links to them from public XML docs.
-- [ ] **Step 4: Run the whole test project, then `dotnet build -c Release`.** Expected: all pass, no warnings. (Decisions 4 and 6 build without other changes: tested.)
-- [ ] **Step 5: Remove `DisplayPixelAlign.TopLeft` from the README's examples**, which no longer need it. Commit `feat!: settle the public API before the first release`.
+- [x] **Step 2: Run them.** `dotnet test --project tests/CDS.ImageDisplay.Avalonia.Tests --filter "FullyQualifiedName~PublicApiTests"`. Expected: the first three fail, the last passes.
+- [x] **Step 3: Make the changes**, and correct the three comments listed under "Public API". The two conversions stay as internal methods, because `AddText` uses one and the existing tests use both. Remove the links to them from public XML docs.
+- [x] **Step 4: Run the whole test project, then `dotnet build -c Release`.** Expected: all pass, no warnings. (Decisions 4 and 6 build without other changes: tested.)
+- [x] **Step 5: Remove `DisplayPixelAlign.TopLeft` from the README's examples**, which no longer need it. Commit `feat!: settle the public API before the first release`.
 
 ---
 
@@ -146,14 +156,14 @@ internal static Point2f ToOpenCvPoint2f(this System.Drawing.PointF point);
 **Interfaces:**
 - Produces: `pwsh eng/Test-Packages.ps1 -Folder <path> [-ExpectedVersion <version>]`. It lists every fault and exits 1, or prints the version as its only output and exits 0.
 
-- [ ] **Step 1: Write the check.** It reads the packages as zip files and requires:
+- [x] **Step 1: Write the check.** It reads the packages as zip files and requires:
   - exactly one `.nupkg` and one `.snupkg` for each of the two IDs, nothing else, all at one version, which equals `-ExpectedVersion` if given;
   - licence `MIT`, project URL `https://github.com/nooogle/CDS.ImageDisplay.Avalonia`, tags, a commit in `<repository>`, and a description that is not "Package Description";
   - `README.md` at the root, with no relative links, because nuget.org cannot follow them;
   - the DLL and its XML docs in `lib/net10.0`, and the PDB in the `.snupkg`;
   - the control's dependencies are exactly `Avalonia`; the bridge's are exactly `CDS.ImageDisplay.Avalonia` at the packages' own version, `OpenCvSharp5` and `Avalonia`.
-- [ ] **Step 2: Run it.** `dotnet pack -c Release -o artifacts && pwsh eng/Test-Packages.ps1 -Folder artifacts`. Expected: it fails, naming the missing symbols, licence, description and README. A solution-wide pack makes only the two libraries' packages (tested).
-- [ ] **Step 3: Add the metadata.** In `Directory.Build.props`:
+- [x] **Step 2: Run it.** `dotnet pack -c Release -o artifacts && pwsh eng/Test-Packages.ps1 -Folder artifacts`. Expected: it fails, naming the missing symbols, licence, description and README. A solution-wide pack makes only the two libraries' packages (tested).
+- [x] **Step 3: Add the metadata.** In `Directory.Build.props`:
 
 ```xml
 <!-- What nuget.org shows. Each library adds its own description and tags. -->
@@ -175,15 +185,15 @@ internal static Point2f ToOpenCvPoint2f(this System.Drawing.PointF point);
 | `PackageTags` | avalonia;avaloniaui;image;viewer;zoom;pan;overlay;roi;imaging;machine-vision | avalonia;avaloniaui;opencv;opencvsharp;opencvsharp5;mat;image;overlay;machine-vision |
 
   Source Link needs nothing more. The SDK adds it, and the PDBs point at the exact commit on GitHub (tested). Do not add `Microsoft.SourceLink.GitHub`.
-- [ ] **Step 4: Write the two READMEs**, about 60 lines each. All links are absolute, to the repo on GitHub.
+- [x] **Step 4: Write the two READMEs**, about 60 lines each. All links are absolute, to the repo on GitHub.
   - Both: what it is, `dotnet add package`, one XAML and one C# example that work when pasted into a new Avalonia app, a note that 0.x versions may change the API, and links to the full README, issues and licence.
   - Control: the example loads an Avalonia `Bitmap`. Point to the bridge for OpenCV.
   - Bridge: the native package table from the main README, and these points:
     - The native package must be **exactly** the same version as `OpenCvSharp5`. Add `OpenCvSharp5` to the app as well, so that both versions are written side by side and updated together.
     - `DllNotFoundException` for `OpenCvSharpExtern` means the native package is missing. `NotSupportedException` mentioning "binding ABI" means the versions differ. Both arrive inside a `TypeInitializationException` (tested).
     - Keep both `CDS.ImageDisplay.Avalonia` packages at the same version.
-- [ ] **Step 5: Run Step 2's command again**, after deleting `artifacts`. Expected: it prints the version. Then run it with `-ExpectedVersion 9.9.9`. Expected: exit code 1.
-- [ ] **Step 6: Commit** `feat: package metadata, readmes and symbols`.
+- [x] **Step 5: Run Step 2's command again**, after deleting `artifacts`. Expected: it prints the version. Then run it with `-ExpectedVersion 9.9.9`. Expected: exit code 1.
+- [x] **Step 6: Commit** `feat: package metadata, readmes and symbols`.
 
 ---
 
@@ -199,7 +209,7 @@ internal static Point2f ToOpenCvPoint2f(this System.Drawing.PointF point);
 
 It is not in the solution, so the ordinary build ignores it (tested). This layout works from a local feed on this Mac (tested), and a publish for Windows and Linux includes their native OpenCV files (tested). It has not been run on those two.
 
-- [ ] **Step 1: Set up the project.**
+- [x] **Step 1: Set up the project.**
   - `Directory.Build.props` is an empty `<Project />`, so nothing is inherited from the repo.
   - `nuget.config` clears the sources and adds `feed` and nuget.org. Source mapping sends `CDS.ImageDisplay.Avalonia*` to `feed` only, so the test can never use published packages by mistake.
   - `RestorePackagesPath` is `$(MSBuildThisFileDirectory)packages`. Otherwise NuGet would reuse an older package of the same version from its shared cache.
@@ -222,14 +232,14 @@ It is not in the solution, so the ordinary build ignores it (tested). This layou
 ```
 
   - It references both packages, `Avalonia.Desktop`, `Avalonia.Themes.Fluent` and the same five native packages as the demo.
-- [ ] **Step 2: Write the app.** A 640 × 480 window whose XAML holds a `BitmapDisplayPanel`. It shows a 64 × 48 `CV_8UC3` `Mat`, left half blue and right half red, with a filled lime `OpenCvSharp.Rect(24, 16, 16, 16)` added through the bridge. One second after `Opened` it:
+- [x] **Step 2: Write the app.** A 640 × 480 window whose XAML holds a `BitmapDisplayPanel`. It shows a 64 × 48 `CV_8UC3` `Mat`, left half blue and right half red, with a filled lime `OpenCvSharp.Rect(24, 16, 16, 16)` added through the bridge. One second after `Opened` it:
   - renders the panel to a `RenderTargetBitmap` and checks one pixel in each colour. Read the bitmap's `Format` first: on this Mac it is RGBA, not BGRA (tested);
   - sets `RegionTool.Region`, crops the `Mat` with `ToOpenCvRect()` and checks the size of the result;
   - prints the version of each library and of OpenCV, then `PASS` or what was wrong.
 
   An exception, or no result within 30 seconds, also exits 1.
-- [ ] **Step 3: Prove that it can fail.** Change the expected left colour and run. Expected: exit code 1. Change it back.
-- [ ] **Step 4: Run it properly**, twice, deleting `feed` and `packages` and packing afresh each time:
+- [x] **Step 3: Prove that it can fail.** Change the expected left colour and run. Expected: exit code 1. Change it back.
+- [x] **Step 4: Run it properly**, twice, deleting `feed` and `packages` and packing afresh each time:
 
 ```bash
 rm -rf artifacts tests/PackageTest/feed tests/PackageTest/packages
@@ -238,8 +248,8 @@ dotnet run --project tests/PackageTest
 ```
 
   Expected: `PASS`, with the version just packed.
-- [ ] **Step 5: Follow the bridge README by hand** in a new app in a scratch folder, made with `dotnet new avalonia.app` (from the `Avalonia.Templates` package), using only what the README says plus `--source` for the local feed. Expected: the example runs. Correct the README if anything was missing.
-- [ ] **Step 6: Commit** `test: app that uses the packed packages`.
+- [x] **Step 5: Follow the bridge README by hand** in a new app in a scratch folder, made with `dotnet new avalonia.app` (from the `Avalonia.Templates` package), using only what the README says plus `--source` for the local feed. Expected: the example runs. Correct the README if anything was missing.
+- [x] **Step 6: Commit** `test: app that uses the packed packages`.
 
 ---
 
@@ -251,17 +261,17 @@ dotnet run --project tests/PackageTest
 **Interfaces:**
 - Produces: an artifact named `packages` holding both `.nupkg`, both `.snupkg` and `bom-<package ID>.json` for each; `ci.yml` callable from another workflow, with an optional string input `expected-version`.
 
-- [ ] **Step 1: Extend the triggers and permissions.** Add `workflow_dispatch` and `workflow_call`, and `permissions: contents: read` for the whole file. Leave the `build-and-test` job and its name alone, because branch protection requires those names.
-- [ ] **Step 2: Add job `pack`, named `Pack`**, on `ubuntu-latest`: check out with `fetch-depth: 0`, set up .NET, pack to `artifacts`, run `eng/Test-Packages.ps1` with the expected version if given, make the SBOMs, and upload `packages`. For the SBOMs, install CycloneDX with `--version 6.3.2`, then for each library:
+- [x] **Step 1: Extend the triggers and permissions.** Add `workflow_dispatch` and `workflow_call`, and `permissions: contents: read` for the whole file. Leave the `build-and-test` job and its name alone, because branch protection requires those names.
+- [x] **Step 2: Add job `pack`, named `Pack`**, on `ubuntu-latest`: check out with `fetch-depth: 0`, set up .NET, pack to `artifacts`, run `eng/Test-Packages.ps1` with the expected version if given, make the SBOMs, and upload `packages`. For the SBOMs, install CycloneDX with `--version 6.3.2`, then for each library:
 
 ```bash
 Version=$version dotnet-CycloneDX src/$id/$id.csproj -o artifacts -F json -fn bom-$id.json -sv $version -ipr --set-nuget-purl
 ```
 
   `-ipr` lists the control in the bridge's SBOM; without it the control is missing. The `Version` variable is needed too, or the control is listed as 1.0.0 (all tested).
-- [ ] **Step 3: Add job `package-test`, named `Package test (${{ matrix.os }})`**, which needs `pack`, on the same three platforms with `fail-fast: false`: check out, set up .NET, download `packages` into `tests/PackageTest/feed` with `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2`, and run the app. On Linux run it under `xvfb-run -a`. Set `timeout-minutes: 10`.
-- [ ] **Step 4: Check the file parses as YAML**, and commit `ci: pack and test the packages on every platform`.
-- [ ] **Step 5: With Jon's approval, push and open a draft PR.** Expected: all seven jobs of `ci.yml` pass, plus Dependency Review. A real window on GitHub's machines is the least certain part of this plan. If a platform cannot open one, use `Avalonia.Headless` with Skia for that platform only, and record it here.
+- [x] **Step 3: Add job `package-test`, named `Package test (${{ matrix.os }})`**, which needs `pack`, on the same three platforms with `fail-fast: false`: check out, set up .NET, download `packages` into `tests/PackageTest/feed` with `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2`, and run the app. On Linux run it under `xvfb-run -a`. Set `timeout-minutes: 10`.
+- [x] **Step 4: Check the file parses as YAML**, and commit `ci: pack and test the packages on every platform`.
+- [x] **Step 5: With Jon's approval, push and open a draft PR.** Expected: all seven jobs of `ci.yml` pass, plus Dependency Review. A real window on GitHub's machines is the least certain part of this plan. If a platform cannot open one, use `Avalonia.Headless` with Skia for that platform only, and record it here.
 
 ---
 
@@ -273,7 +283,7 @@ Version=$version dotnet-CycloneDX src/$id/$id.csproj -o artifacts -F json -fn bo
 **Interfaces:**
 - Consumes: `ci.yml` and its `packages` artifact.
 
-- [ ] **Step 1: Write `.github/workflows/release.yml`**, triggered only by a push of a tag matching `'v*.*.*'`, which also matches `v0.1.0-rc.1`. The default permission is `contents: read`.
+- [x] **Step 1: Write `.github/workflows/release.yml`**, triggered only by a push of a tag matching `'v*.*.*'`, which also matches `v0.1.0-rc.1`. The default permission is `contents: read`.
 
 | Job | What it does |
 |---|---|
@@ -286,10 +296,10 @@ Version=$version dotnet-CycloneDX src/$id/$id.csproj -o artifacts -F json -fn bo
   2. `actions/attest` for build provenance of both `.nupkg` files, then once per package with its own SBOM. Match the control with `CDS.ImageDisplay.Avalonia.[0-9]*.nupkg`, because the bridge's name starts the same.
   3. `softprops/action-gh-release` with all six files, `generate_release_notes: true`, and `prerelease: ${{ contains(github.ref_name, '-') }}`.
   4. `NuGet/login` with `user: ${{ secrets.NUGET_USER }}`.
-  5. Push the control's `.nupkg`, then the bridge's, then both `.snupkg` files, each with `--skip-duplicate`. The control goes first so that the bridge can always be restored. Re-running the job after a failure finishes what is left.
-- [ ] **Step 2: Write `.github/release.yml`** exactly as in `CI-CD-STANDARDS.md` under "Group the notes by label".
-- [ ] **Step 3: Test what can be tested without a tag.** In a scratch clone, tag `v0.1.0-rc.1` locally and run Task 4's pack commands with `CI=true`. Expected: every file is at `0.1.0-rc.1`. Never push that tag. The publish job itself first runs with the real `v0.1.0-rc.1`, which is a reason to have one.
-- [ ] **Step 4: Commit** `ci: release both packages from one tag`.
+  5. Push the control's `.nupkg`, then the bridge's, both with `--no-symbols`, then both `.snupkg` files, each with `--skip-duplicate`. The control goes first so that the bridge can always be restored. Re-running the job after a failure finishes what is left.
+- [x] **Step 2: Write `.github/release.yml`** exactly as in `CI-CD-STANDARDS.md` under "Group the notes by label".
+- [x] **Step 3: Test what can be tested without a tag.** In a scratch clone, tag `v0.1.0-rc.1` locally and run Task 4's pack commands with `CI=true`. Expected: every file is at `0.1.0-rc.1`. Never push that tag. The publish job itself first runs with the real `v0.1.0-rc.1`, which is a reason to have one.
+- [x] **Step 4: Commit** `ci: release both packages from one tag`.
 
 ---
 
@@ -298,14 +308,14 @@ Version=$version dotnet-CycloneDX src/$id/$id.csproj -o artifacts -F json -fn bo
 **Files:**
 - Modify: `README.md`, `CLAUDE.md`, the spec
 
-- [ ] **Step 1: `README.md`.**
+- [x] **Step 1: `README.md`.**
   - Add the standard badges under the title, with one NuGet badge per package, labelled by package.
   - Replace "Work in progress" with install commands for both packages, and a note that 0.x versions may change the API.
   - "Choosing a native OpenCV package": add an example command and the exact-version rule, errors and advice from Task 2. **Today it lists the packages and says "at the same version", but not how to add one, how to find the version, or what the errors look like.**
-- [ ] **Step 2: `CLAUDE.md`.** Add `eng/`, `tests/PackageTest/` and the commands from Task 3, how a release works, and that OpenCvSharp5's managed and native versions move together.
-- [ ] **Step 3: The spec.** Record Jon's answers to the decisions, dated, under "Repo contents" and "Later". Add the package test to "Testing".
-- [ ] **Step 4: Run the whole test project, the Release build and the package test.** Expected: all pass.
-- [ ] **Step 5: Commit** `docs: installing and releasing the packages`, then ask Jon to approve the push and mark the PR ready.
+- [x] **Step 2: `CLAUDE.md`.** Add `eng/`, `tests/PackageTest/` and the commands from Task 3, how a release works, and that OpenCvSharp5's managed and native versions move together.
+- [x] **Step 3: The spec.** Record Jon's answers to the decisions, dated, under "Repo contents" and "Later". Add the package test to "Testing".
+- [x] **Step 4: Run the whole test project, the Release build and the package test.** Expected: all pass.
+- [x] **Step 5: Commit** `docs: installing and releasing the packages`, then ask Jon to approve the push and mark the PR ready.
 
 ---
 
@@ -348,7 +358,7 @@ Checked against `project-standards.md`, `CI-CD-STANDARDS.md`, `cybersecurity-ope
 
 `Docs/trusted-publishing.md` in the `dev-central` root explains J2 and J3 in more detail.
 
-**J1. Repo settings: before the PR is merged.** By `gh` with approval, or in the browser:
+**J1. Repo settings: before the PR is merged. Done 2026-12-26.** By `gh` with approval, or in the browser:
 - Settings → General → Pull Requests: tick "Automatically delete head branches".
 - Issues → Labels: create `dependencies`, `nuget`, `github_actions`, `breaking-change` and `ignore-for-release`.
 
@@ -366,7 +376,7 @@ Checked against `project-standards.md`, `CI-CD-STANDARDS.md`, `cybersecurity-ope
 
 **J4. Review and merge the PR: after Task 6.** Claude never merges.
 
-**J5. Required checks: after the new jobs have first passed on the PR.** Settings → Branches → `master` → required status checks: add `Pack`, `Package test (macos-latest)`, `Package test (windows-latest)` and `Package test (ubuntu-latest)`. Adding them before the jobs exist would block every PR.
+**J5. Required checks: after the new jobs have first passed on the PR. Done 2026-12-26.** Settings → Branches → `master` → required status checks: add `Pack`, `Package test (macos-latest)`, `Package test (windows-latest)` and `Package test (ubuntu-latest)`. Adding them before the jobs exist would block every PR.
 
 **J6. Approve each tag: Task 7.** First `v0.1.0-rc.1`, then `v0.1.0`.
 
@@ -374,6 +384,5 @@ Checked against `project-standards.md`, `CI-CD-STANDARDS.md`, `cybersecurity-ope
 
 ## Not tested
 
-- Nothing has run on Windows or Linux, or on GitHub's machines. The first PR run is the test.
-- The workflow files are designs. No Actions linter was available here.
+- `release.yml` has only been linted (with actionlint) and its pack and push commands tried locally. Its `publish` job first runs with the real `v0.1.0-rc.1`.
 - Trusted publishing, attestations and nuget.org's own checks cannot be tried without publishing.

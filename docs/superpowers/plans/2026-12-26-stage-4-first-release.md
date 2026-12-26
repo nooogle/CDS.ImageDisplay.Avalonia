@@ -21,9 +21,9 @@
 - There are no tags, and neither package ID exists on nuget.org.
 - The packages build today, but with the description "Package Description", no licence or README, and version `0.0.0-alpha.0.24` (tested).
 
-## Decisions needed from Jon
+## Approved by Jon with this plan on 2026-12-26
 
-The tasks assume every recommendation. Say which you would change.
+Jon accepted every recommendation below, so each one is now the decision. The plan is to be carried out natively, with one review at the end.
 
 1. **First version.** Recommend `v0.1.0-rc.1`, then `v0.1.0` on the same commit once the Playground has restored it. A version can never be reused on NuGet, and first releases of other repos have failed on publishing setup. Both tags on one commit give `0.1.0` (tested).
 2. **How the bridge depends on the control.** Recommend a plain minimum, `>=` its own version, and a README line saying to update both together. The alternative is an exact `[0.1.0]`. Mixing versions is then a restore warning, NU1608, instead of silent (tested), but it needs a target that hooks into a private part of the .NET SDK.
@@ -345,6 +345,8 @@ Checked against `project-standards.md`, `CI-CD-STANDARDS.md`, `cybersecurity-ope
 **Already in place:** MinVer with prefix `v`, central package management, NuGet audit, SHA-pinned actions, CodeQL, Scorecard, Dependabot, dependency review, the standard `SECURITY.md`, private vulnerability reporting, and branch protection with all three CI checks required, administrators included.
 
 ## What only Jon can do
+
+`Docs/trusted-publishing.md` in the `dev-central` root explains J2 and J3 in more detail.
 
 **J1. Repo settings: before the PR is merged.** By `gh` with approval, or in the browser:
 - Settings → General → Pull Requests: tick "Automatically delete head branches".

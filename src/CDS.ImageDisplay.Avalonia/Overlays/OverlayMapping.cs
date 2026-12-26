@@ -22,6 +22,10 @@ internal readonly record struct OverlayMapping(Point Origin, double Scale, doubl
     /// <summary>Maps an image distance to the surface.</summary>
     public double Map(float distance) => distance * Scale;
 
+    /// <summary>Maps a surface position to the image.</summary>
+    public PointF MapBack(Point point) =>
+        new((float)((point.X - Origin.X) / Scale), (float)((point.Y - Origin.Y) / Scale));
+
     /// <summary>
     /// Moves the centre of a horizontal or vertical line to the nearest position that puts its edge on a
     /// physical pixel boundary, so that thin lines are sharp.

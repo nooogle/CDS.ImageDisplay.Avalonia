@@ -23,9 +23,11 @@ dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
   - `VirtualDisplay`: zoom and pan maths, in physical pixels. No Avalonia dependency.
   - `ImageBuffer`: the pixels, the palette and the drawable bitmap.
   - `BitmapDisplayPanel`: joins them to Avalonia. Split into properties and image, `.Input`, `.Rendering`
-    (with the paint hooks) and `.Overlays` (with the exported image).
+    (with the paint hooks), `.Overlays` (with the exported image) and `.Selection` (mouse mode, focus, keys, cursor).
 - `src/CDS.ImageDisplay.Avalonia/Overlays/`: shapes and text over the image. `OverlayManager` holds them, for any
   thread. Must not reference OpenCvSharp either.
+- `src/CDS.ImageDisplay.Avalonia/Selection/`: the region, line and points tools. Each owns its selection, drag and
+  drawing; the panel routes input to them. UI thread only. Must not reference OpenCvSharp.
 - `src/CDS.ImageDisplay.Avalonia.OpenCvSharp5/`: the bridge. References managed `OpenCvSharp5` only; apps,
   the demo and the tests choose the native packages.
 - `samples/`: the demo app. `tests/`: one project for both libraries and the demo.
@@ -37,7 +39,8 @@ dotnet run --project samples/CDS.ImageDisplay.Avalonia.Demo
 - The sibling repo `CDS.ImageDisplay` (WinForms) is the reference where the spec is silent. Copy from it, but
   never change it from here: commercial apps depend on it.
 - Never invalidate a control during `Render`, which includes the paint hooks: Avalonia throws, and the window stops
-  drawing. Overlay changes made then post their repaint (`RequestOverlayRepaint`).
+  drawing. Overlay changes made then post their repaint (`RequestOverlayRepaint`), and selection tools
+  repaint only through that.
 - British English in comments, docs and UI text. XML docs on all public members.
 
 ## Coordinate spaces
@@ -59,4 +62,7 @@ positions, except rectangles and text. `OverlayManager` itself never adds it.
 - `PanelHost` caches the captured frame. Call `Settle()` after each change, before `FramePixel`.
 - The test application has no theme, so ordinary controls have no templates. `DemoWindowTests` adds the
   Fluent theme to the application, before creating the window, and removes it afterwards.
+- Pass held buttons as `RawInputModifiers` to `MouseMove` and `MouseDown`, or the move looks like a lost release and
+  a second button like a new press.
+- To test use from another thread, start a real `Thread`: `Task.Run(…).Result` can run on the waiting UI thread.
 - Never use fixed sleeps: run dispatcher jobs until a condition holds, with a time limit.

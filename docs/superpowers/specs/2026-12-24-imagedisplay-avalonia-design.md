@@ -102,6 +102,10 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
   the gesture. **[call]**
 - Dragging with the left button pans when no selection tool is active. Holding the spacebar makes a drag pan even when
   one is. Neither pans a locked view.
+- The spacebar works wherever the keyboard focus is in the window, by watching the window's keys. It is read when the
+  button goes down; pressing or releasing it later in the drag changes nothing. (Decided 2026-12-24.)
+- The panel can take the keyboard focus only while a mouse mode other than `None` is on, and takes it only on a left press
+  or by Tab. If the app sets `Focusable`, that wins. (Decided 2026-12-24.)
 - One panel can follow another's pan and zoom, as the Playground's four slots need.
 - Zoom, display mode, palette and smoothing are Avalonia properties, so they can be bound and styled in XAML.
 
@@ -119,7 +123,8 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 
 - Any thread may set or clear the image, and add or clear overlays.
 - Everything else, including view settings and selection tools, is for the UI thread only, as is normal in Avalonia.
-  Using it from another thread throws.
+  Using it from another thread throws. The Playground lets any thread set a selection; here none but the UI thread can.
+  (Decided 2026-12-24.)
 
 ## Overlays
 
@@ -159,8 +164,9 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 
 ## Selection tools
 
-One tool is active at a time, chosen by a `MouseMode` property: none, region of interest, line, points or custom. This
-moves the Playground's `ImagePanel` design into the library, since every app needs it. **[call]**
+One tool is active at a time, chosen by the panel's `MouseMode` property, an `ImageMouseMode`: `None`, `Region`, `Line`,
+`Points` or `Custom`. This moves the Playground's `ImagePanel` design into the library, since every app needs it. **[call]**
+`Region` was `SingleRoi` there, and `MultiRoi` is dropped. (Decided 2026-12-24.)
 
 - **Region:** draw, move and resize one rectangle. Arrow keys nudge it; Shift with arrows resizes it.
 - **Line:** draw, move and re-end one line.
@@ -170,6 +176,61 @@ moves the Playground's `ImagePanel` design into the library, since every app nee
 Each tool raises one event during a drag and another when it finishes. Each can be locked, hidden, cleared and set from
 code. For points, the during-drag event, locking and hiding are new. Wheel zoom and spacebar panning work whichever tool
 is active.
+
+**API**
+
+- The tools are `panel.RegionTool`, `panel.LineTool` and `panel.PointsTool`, holding `Region`, `Line` and `Points`. Their
+  events are `RegionDragging` and `RegionChanged`, and likewise for the others. (Decided 2026-12-24.)
+- `MouseMode`, each tool's selection, and `IsLocked`, `IsVisible`, `LineColor` and `GrabDistance` are Avalonia properties,
+  so they can be bound. (Decided 2026-12-24.)
+
+**Positions**
+
+- Regions are whole pixels, because they are for cropping. A point or line end that the user places goes to the centre of
+  the pixel, such as (20.5, 30.5), which is a whole number in OpenCV. A whole line moves by whole pixels. Positions set from
+  code stay exact. In the Playground, points do not snap. A setting to turn snapping off can be added later. (Decided
+  2026-12-24.)
+- Points and line ends are measured from pixel corners, like everything else here. The bridge converts them to pixel
+  centres under explicit names. (Decided 2026-12-24.)
+- Nothing leaves the image. Points and line ends stay within 0 ≤ x < width, and likewise for height, so the pixel under one
+  always exists. Moving a region or line stops at the edge and keeps its size; WinForms cuts or bends it.
+  (Decided 2026-12-24.)
+- A new image of another size clips the region and line, with no `Changed` event. Points outside it are kept but not
+  drawn, and a point's number is always its place in the list, not its place among the visible ones. All selections survive
+  `ClearImage`. (Decided 2026-12-24.)
+
+**Mouse and keyboard**
+
+- A press becomes a drag after 3 units of movement, so a shaky click changes nothing. Clicking away from a region or line
+  clears it. WinForms has no threshold, and a click there left a zero-length line. (Decided 2026-12-24.)
+- A press takes the nearest point, or the nearer end of a line. The middle third of a line always moves all of it, so
+  that a short line can be moved. WinForms always prefers the start. (Decided 2026-12-24.)
+- A drag that stays beside the image draws nothing and keeps the old selection. (Decided 2026-12-24.)
+- The selection changes only when the drag ends. Until then the property keeps its old value, the `Dragging` events carry
+  the new one, and only the new shape is drawn. (Decided 2026-12-24.)
+- Escape, lost capture, a new image size, or a change of mode, lock, visibility or selection from code cancels a drag and
+  keeps the old selection. A new image of the same size does not, so live video works. The Playground keeps the changed
+  points when a drag is interrupted. (Decided 2026-12-24.)
+- Hidden tools cannot be edited, and locked ones lose their handles. In both cases the left button pans. WinForms edits a
+  hidden region. (Decided 2026-12-24.)
+- Arrow keys move or resize a region by 1 pixel, or 10 with Ctrl or ⌘ (macOS uses Ctrl with arrows itself). They stop at
+  the image's edge and at a size of 1 pixel. Only regions use them. (Decided 2026-12-24.)
+
+**Drawing**
+
+- The order is image, overlays and text panel, selections, then the paint-over hook. Neither `Overlays.Opacity` nor
+  `Overlays.Enabled` affects selections. (Decided 2026-12-24.)
+- All tools share one look: a solid blue line, 2 units wide, with a black edge, as the Playground's points have.
+  `LineColor` changes the blue. WinForms' translucent green is hard to see on many photos. (Decided 2026-12-24.)
+- The region and line show only in their own mode; points show in every mode. (Decided 2026-12-24.)
+
+**Events**
+
+- Pointer events in image coordinates are raised in every mode, but only `Custom` gives the app the left button.
+  (Decided 2026-12-24.)
+- Handlers may change anything, including the selection, mode and image. Changing the selection inside a `Dragging` handler
+  cancels the drag, so an app cannot constrain a drag in progress; it can adjust the result in `Changed`.
+  (Decided 2026-12-24.)
 
 ## Pixel readout
 
@@ -216,6 +277,10 @@ Where this document is silent, the WinForms code decides:
 - Freehand annotations, multiple regions of interest, image list panel, histogram.
 - 16-bit and floating-point images. Avalonia draws these with its own brightness scaling (float 0.5 appeared as 186, not
   128), so the library must define the range itself.
+
+- A setting for the size of the full image when `MapImageToDisplayScaleFactor` is used. For now the tools work it out by
+  division, which can be a few pixels too large, so apps must clip a selection before reading pixels. (Decided
+  2026-12-24.)
 
 ## Related work, designed separately
 

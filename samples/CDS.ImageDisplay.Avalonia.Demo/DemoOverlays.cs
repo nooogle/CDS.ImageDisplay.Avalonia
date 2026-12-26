@@ -13,7 +13,8 @@ using RectangleF = System.Drawing.RectangleF;
 namespace CDS.ImageDisplay.Demo;
 
 /// <summary>
-/// What the demo draws on the left panel: overlays for each kind of image, and the paint hooks.
+/// What the demo draws on the left panel: overlays for each kind of image, the paint hooks, and the circle of the
+/// custom mouse mode.
 /// </summary>
 internal static class DemoOverlays
 {
@@ -25,6 +26,7 @@ internal static class DemoOverlays
 
     private static readonly IImmutableSolidColorBrush s_shadowBrush = new ImmutableSolidColorBrush(Colors.Black, 0.6);
     private static readonly IImmutableSolidColorBrush s_gridBrush = new ImmutableSolidColorBrush(Colors.White, 0.5);
+    private static readonly ImmutablePen s_circlePen = new(Brushes.Yellow, 2);
 
 
     /// <summary>
@@ -127,5 +129,20 @@ internal static class DemoOverlays
 
         // The edge of a line centred as near as possible to a position.
         double LineStart(double centre) => Math.Round((centre * scale) - (physicalWidth / 2)) / scale;
+    }
+
+
+    /// <summary>
+    /// Draws a circle over the image. Call it from a handler for <see cref="BitmapDisplayPanel.PaintOver"/>.
+    /// </summary>
+    /// <param name="panel">The panel being painted.</param>
+    /// <param name="context">What to draw on.</param>
+    /// <param name="centre">The centre, in image coordinates.</param>
+    /// <param name="edge">A place on the edge, in image coordinates.</param>
+    public static void DrawCircle(BitmapDisplayPanel panel, DrawingContext context, PointF centre, PointF edge)
+    {
+        Point middle = panel.MapImageToDisplay(centre, DisplayPixelAlign.TopLeft);
+        double radius = Point.Distance(middle, panel.MapImageToDisplay(edge, DisplayPixelAlign.TopLeft));
+        context.DrawEllipse(null, s_circlePen, middle, radius, radius);
     }
 }

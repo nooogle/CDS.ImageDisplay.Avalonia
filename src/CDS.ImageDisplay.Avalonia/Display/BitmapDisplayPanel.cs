@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CDS.ImageDisplay.Overlays;
+using CDS.ImageDisplay.Selection;
 using Bitmap = Avalonia.Media.Imaging.Bitmap;
 using Point = Avalonia.Point;
 using Size = System.Drawing.Size;
@@ -25,7 +26,8 @@ namespace CDS.ImageDisplay.Display;
 /// </para>
 /// <para>
 /// The mouse wheel, two-finger scrolling and pinching on a trackpad zoom about the pointer, and
-/// dragging with the left button pans. <see cref="IsViewLocked"/> turns these off.
+/// dragging with the left button pans. <see cref="IsViewLocked"/> turns these off. <see cref="MouseMode"/>
+/// can give the left button another use; holding the spacebar then makes a drag pan.
 /// </para>
 /// <para>
 /// Image positions use <c>System.Drawing</c> types and are measured from the top-left corner of the
@@ -144,6 +146,7 @@ public partial class BitmapDisplayPanel : Control
         ClipToBoundsProperty.OverrideDefaultValue<BitmapDisplayPanel>(true);
         AffectsRender<BitmapDisplayPanel>(SmoothWhenReducedProperty, BackgroundProperty);
         PointerTouchPadGestureMagnifyEvent.AddClassHandler<BitmapDisplayPanel>((panel, e) => panel.OnTouchPadMagnify(e));
+        FocusableProperty.OverrideMetadata<BitmapDisplayPanel>(new StyledPropertyMetadata<bool>(coerce: CoerceFocusable));
     }
 
 
@@ -154,6 +157,12 @@ public partial class BitmapDisplayPanel : Control
     {
         _view = new VirtualDisplay((_, _) => InvalidateVisual());
         Overlays = new OverlayManager(RequestOverlayRepaint);
+        RegionTool = new RegionTool(RequestOverlayRepaint);
+        RegionTool.PropertyChanged += (_, _) => UpdateCursor();
+        LineTool = new LineTool(RequestOverlayRepaint);
+        LineTool.PropertyChanged += (_, _) => UpdateCursor();
+        PointsTool = new PointsTool(RequestOverlayRepaint);
+        PointsTool.PropertyChanged += (_, _) => UpdateCursor();
     }
 
 
@@ -354,12 +363,24 @@ public partial class BitmapDisplayPanel : Control
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Clamped to the range 0.01 to 100. The default is 1. This does not affect how the image is
-    /// drawn, only the mapping methods and the positions and sizes of <see cref="Overlays"/>.
+    /// Clamped to the range 0.01 to 100. NaN is ignored. The default is 1. This does not affect how the image is
+    /// drawn, only the mapping methods, the positions and sizes of <see cref="Overlays"/>, and the
+    /// selection tools, which are clipped to the image again when this changes.
     /// </para>
     /// <para>
     /// Useful when positions come from an image of a different resolution. For example, positions
     /// found in a full-size image that is displayed at half size need a scale factor of 0.5.
+    /// </para>
+    /// <para>
+    /// The region and line are clipped after each change of this and of the image's size. When both change
+    /// together, set this first if it gets smaller, and the image first if this gets larger. Otherwise part of a
+    /// selection may be lost in between.
+    /// </para>
+    /// <para>
+    /// The tools take the size of the other image to be the displayed size divided by this, rounded. If the
+    /// displayed size was itself rounded up, that is slightly too large, so a selection can reach a few pixels past
+    /// the other image. For example, an image 103 wide displayed 52 wide at 0.5 is taken to be 104 wide. Clip
+    /// a selection to the other image before reading its pixels.
     /// </para>
     /// </remarks>
     public float MapImageToDisplayScaleFactor
@@ -374,7 +395,9 @@ public partial class BitmapDisplayPanel : Control
         {
             VerifyAccess();
             _view.MapImageToDisplayScaleFactor = value;
+            TellToolsTheImageSize();
             RequestOverlayRepaint();
+            UpdateCursor();
         }
     }
 
@@ -458,6 +481,11 @@ public partial class BitmapDisplayPanel : Control
     /// <summary>
     /// Reads one pixel of the image, as it was supplied: the greyscale palette does not affect it.
     /// </summary>
+    /// <remarks>
+    /// This takes the image's own pixels, so <see cref="MapImageToDisplayScaleFactor"/> does not apply. When
+    /// that is not 1, multiply a position from <see cref="MapDisplayToImage(Point)"/> by it before rounding down
+    /// to a column and row.
+    /// </remarks>
     /// <param name="x">The column, from 0 at the left.</param>
     /// <param name="y">The row, from 0 at the top.</param>
     /// <param name="value">The pixel, or the default value if the result is <see langword="false"/>.</param>
@@ -558,6 +586,7 @@ public partial class BitmapDisplayPanel : Control
         if (_topLevel is not null)
         {
             _topLevel.ScalingChanged += OnTopLevelScalingChanged;
+            WatchKeys(_topLevel);
         }
 
         UpdateDisplaySize();
@@ -571,8 +600,12 @@ public partial class BitmapDisplayPanel : Control
         if (_topLevel is not null)
         {
             _topLevel.ScalingChanged -= OnTopLevelScalingChanged;
+            StopWatchingKeys(_topLevel);
             _topLevel = null;
         }
+
+        // The button's release will not reach this panel, and must not be reported if the panel is added back.
+        _panningPointer = null;
 
         Follow(null);
         base.OnDetachedFromVisualTree(e);
@@ -611,7 +644,14 @@ public partial class BitmapDisplayPanel : Control
         }
         else if (change.Property == IsViewLockedProperty)
         {
-            EndDrag(); // Only ever in progress when this has just become true.
+            if (_dragKind == DragKind.Pan)
+            {
+                EndDrag(); // Only ever in progress when this has just become true.
+            }
+        }
+        else if (change.Property == MouseModeProperty)
+        {
+            OnMouseModePropertyChanged();
         }
     }
 
@@ -790,6 +830,7 @@ public partial class BitmapDisplayPanel : Control
         if (clearedFirst)
         {
             SetViewImageSize(Size.Empty);
+            TellToolsTheImageSize();
         }
 
         SetViewImageSize(_buffer.Size);
@@ -836,6 +877,9 @@ public partial class BitmapDisplayPanel : Control
     /// </remarks>
     private void PublishView(bool imageSizeChanged = false)
     {
+        // Before the properties and events, so that their handlers find selections that fit the image.
+        TellToolsTheImageSize();
+
         // SetCurrentValue leaves the app's bindings in place.
         if (DisplayMode != _view.Mode)
         {
@@ -846,6 +890,8 @@ public partial class BitmapDisplayPanel : Control
         {
             SetCurrentValue(ZoomProperty, _view.Zoom);
         }
+
+        UpdateCursor();
 
         // Before the events, so that their handlers find both panels matching.
         ReportViewToFollowers();

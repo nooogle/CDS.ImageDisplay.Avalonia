@@ -1,0 +1,16 @@
+<Project>
+  <!-- The repo's versions, so that the two cannot drift apart. Otherwise this acts like an ordinary app. -->
+  <Import Project="../../Directory.Packages.props" />
+
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalPackageReference Remove="MinVer" />
+    <!-- Whichever version is in the feed folder, which holds only one. -->
+    <PackageVersion Include="CDS.ImageDisplay.Avalonia" Version="*-*" />
+    <PackageVersion Include="CDS.ImageDisplay.Avalonia.OpenCvSharp5" Version="*-*" />
+  </ItemGroup>
+</Project>

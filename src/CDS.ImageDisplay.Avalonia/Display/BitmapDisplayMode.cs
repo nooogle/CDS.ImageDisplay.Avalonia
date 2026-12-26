@@ -12,7 +12,7 @@ public enum BitmapDisplayMode
 
 
     /// <summary>
-    /// Centre the image and set to the zoom to 1
+    /// Centre the image and set the zoom to 1
     /// </summary>
     ActualSizeCentred,
 
@@ -20,7 +20,8 @@ public enum BitmapDisplayMode
     /// <summary>
     /// Allow the image zoom and location to change, either programmatically or
     /// via the mouse. The target image centre is reset
-    /// if the image size changes.
+    /// if the image size changes. Zooming or panning by hand in either of the other modes
+    /// also selects this one.
     /// </summary>
     Free,
 }

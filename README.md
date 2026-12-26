@@ -126,7 +126,7 @@ thread. Draw in panel units, and use `MapImageToDisplay` to find a place on the 
 ImagePanel.PaintOver += (_, e) =>
 {
     var area = new System.Drawing.RectangleF(100, 100, 200, 150);
-    Rect onPanel = ImagePanel.MapImageToDisplay(area, DisplayPixelAlign.TopLeft);
+    Rect onPanel = ImagePanel.MapImageToDisplay(area);
     e.Context.DrawRectangle(new Pen(Brushes.Yellow, 2), onPanel);
 };
 ImagePanel.InvalidateVisual();
@@ -337,8 +337,8 @@ public partial class DrawWindow : Window
             {
                 e.Context.DrawLine(
                     new Pen(Brushes.Yellow, 2),
-                    ImagePanel.MapImageToDisplay(from, DisplayPixelAlign.TopLeft),
-                    ImagePanel.MapImageToDisplay(end, DisplayPixelAlign.TopLeft));
+                    ImagePanel.MapImageToDisplay(from),
+                    ImagePanel.MapImageToDisplay(end));
             }
         };
     }

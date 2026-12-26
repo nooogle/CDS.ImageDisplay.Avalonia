@@ -58,6 +58,8 @@ The spec was silent or loose on these points; Task 1 adds them to it. **[differs
 
 - A press takes the nearest point; the last one wins only a tie. It takes the nearer end of a line, and the middle third
   of a line always moves all of it.
+- Point 4: a point or line end that the user places snaps to the centre of the pixel, and a whole line moves by whole
+  pixels. Positions set from code stay exact.
 - A drag that stays beside the image draws nothing and keeps the old selection.
 - `PublishView` gives the tools the image size before it sets the properties, not after.
 - When the app takes its `Focusable` value away, the mode decides again.

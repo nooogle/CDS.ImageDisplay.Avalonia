@@ -76,7 +76,8 @@ public sealed class LineTool : SelectionTool
     /// limited when one arrives.
     /// </para>
     /// <para>
-    /// A line set from code can have zero length.
+    /// An end that the user draws or moves goes to the centre of a pixel, such as (20.5, 30.5), and a line moved
+    /// as a whole goes by whole pixels. A line set from code is not moved to pixel centres, and can have zero length.
     /// </para>
     /// <para>
     /// Setting it cancels a drag in progress, even if the value is the one it has.
@@ -166,7 +167,7 @@ public sealed class LineTool : SelectionTool
             clicked: grip is null ? null : _line,
             follow: _line is { } line && grip is { } held
                 ? pointer => Move(line, held, pointer.X - start.X, pointer.Y - start.Y)
-                : pointer => CoversImage(start, pointer) ? Between(LimitToImage(start), LimitToImage(pointer)) : _line,
+                : pointer => CoversImage(start, pointer) ? Between(PixelCentre(start), PixelCentre(pointer)) : _line,
             report: dragged => LineDragging?.Invoke(this, new LineEventArgs(dragged)),
             commit: ChangeByUser);
     }
@@ -241,23 +242,24 @@ public sealed class LineTool : SelectionTool
     /// </summary>
     private ImageLine? Move(ImageLine line, Grip grip, float distanceX, float distanceY)
     {
-        PointF Moved(PointF end) => LimitToImage(new PointF(end.X + distanceX, end.Y + distanceY));
+        PointF Moved(PointF end) => new(end.X + distanceX, end.Y + distanceY);
 
         switch (grip)
         {
             case Grip.Start:
-                return Between(Moved(line.Start), line.End);
+                return Between(PixelCentre(Moved(line.Start)), line.End);
 
             case Grip.End:
-                return Between(line.Start, Moved(line.End));
+                return Between(line.Start, PixelCentre(Moved(line.End)));
 
             default:
-                // The movement is limited, not the ends, so that the line keeps its length and angle.
+                // The movement is limited and in whole pixels, not the ends, so that the line keeps its length and
+                // angle, even if it was set between pixel centres.
                 distanceX = LimitMovement(distanceX, line.Start.X, line.End.X, ImageSize.Width);
                 distanceY = LimitMovement(distanceY, line.Start.Y, line.End.Y, ImageSize.Height);
 
                 // Each end is still limited, against rounding.
-                return new ImageLine(Moved(line.Start), Moved(line.End));
+                return new ImageLine(LimitToImage(Moved(line.Start)), LimitToImage(Moved(line.End)));
         }
     }
 
@@ -268,8 +270,13 @@ public sealed class LineTool : SelectionTool
     private static ImageLine? Between(PointF start, PointF end) => start == end ? null : new ImageLine(start, end);
 
 
-    private static float LimitMovement(float distance, float first, float second, int length) =>
-        Math.Clamp(distance, -Math.Min(first, second), MathF.BitDecrement(length) - Math.Max(first, second));
+    /// <summary>
+    /// The nearest movement by whole pixels that keeps both ends on the image.
+    /// </summary>
+    private static float LimitMovement(float distance, float first, float second, int length) => Math.Clamp(
+        MathF.Floor(distance + 0.5f),
+        MathF.Ceiling(-Math.Min(first, second)),
+        MathF.Floor(MathF.BitDecrement(length) - Math.Max(first, second)));
 
 
     private ImageLine? LimitToImage(ImageLine? line) =>

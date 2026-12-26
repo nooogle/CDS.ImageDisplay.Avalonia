@@ -186,8 +186,10 @@ is active.
 
 **Positions**
 
-- Regions are whole pixels, because they are for cropping. Points and line ends are fractional; whole numbers could never
-  put one at a pixel's centre. Lines were whole in WinForms. (Decided 2026-12-24.)
+- Regions are whole pixels, because they are for cropping. A point or line end that the user places goes to the centre of
+  the pixel, such as (20.5, 30.5), which is a whole number in OpenCV. A whole line moves by whole pixels. Positions set from
+  code stay exact. In the Playground, points do not snap. A setting to turn snapping off can be added later. (Decided
+  2026-12-24.)
 - Points and line ends are measured from pixel corners, like everything else here. The bridge converts them to pixel
   centres under explicit names. (Decided 2026-12-24.)
 - Nothing leaves the image. Points and line ends stay within 0 ≤ x < width, and likewise for height, so the pixel under one

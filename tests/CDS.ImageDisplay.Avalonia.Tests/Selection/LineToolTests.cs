@@ -169,8 +169,46 @@ public sealed class LineToolTests
 
 
     [TestMethod]
-    [DataRow(17, 44, 27, 64, 15, 30, 60, 70, DisplayName = "The start")]
-    [DataRow(123, 136, 133, 156, 10, 20, 65, 80, DisplayName = "The end")]
+    [DataRow(120.2, 40.3, 180.9, 101.6)]
+    [DataRow(121.8, 41.9, 180.1, 100.2)]
+    public Task Drag_OffTheLine_SnapsBothEndsToPixelCentres(double x, double y, double toX, double toY) => OnPanel(host =>
+    {
+        Drag(host, new Point(x, y), new Point(toX, toY));
+
+        host.Panel.LineTool.Line.Should().Be(new ImageLine(new PointF(60.5f, 20.5f), new PointF(90.5f, 50.5f)));
+    });
+
+
+    [TestMethod]
+    public Task Drag_WithinOnePixel_LeavesNoLine() => OnPanel(host =>
+    {
+        host.Panel.Zoom = 50;
+        host.Settle();
+        Point centre = host.Panel.MapImageToDisplay(new PointF(50.5f, 50.5f), DisplayPixelAlign.TopLeft);
+
+        Drag(host, centre - new Vector(15, 0), centre + new Vector(15, 0));
+
+        host.Panel.LineTool.Line.Should().BeNull();
+    });
+
+
+    [TestMethod]
+    public Task Drag_ALineSetBetweenPixels_MovesItByWholePixels() => OnPanel(host =>
+    {
+        var line = new ImageLine(new PointF(10.25f, 20.75f), new PointF(60.125f, 20.75f));
+        host.Panel.LineTool.Line = line;
+        host.Panel.LineTool.Line.Should().Be(line);
+
+        // By 10.3 and 5.4 pixels.
+        Drag(host, new Point(70, 41.5), new Point(90.6, 52.3));
+
+        host.Panel.LineTool.Line.Should().Be(new ImageLine(new PointF(20.25f, 25.75f), new PointF(70.125f, 25.75f)));
+    });
+
+
+    [TestMethod]
+    [DataRow(17, 44, 27, 64, 15.5f, 30.5f, 60, 70, DisplayName = "The start")]
+    [DataRow(123, 136, 133, 156, 10, 20, 65.5f, 80.5f, DisplayName = "The end")]
     public Task Drag_AnEnd_MovesOnlyThatEnd(
         double x, double y, double toX, double toY, float x1, float y1, float x2, float y2) => WithLine(host =>
     {
@@ -182,8 +220,8 @@ public sealed class LineToolTests
 
 
     [TestMethod]
-    [DataRow(100, 50, 70, 54, 50)]
-    [DataRow(108, 50, 50, 54, 70)]
+    [DataRow(100, 50.5f, 70.5f, 54, 50)]
+    [DataRow(108, 50, 50, 54.5f, 70.5f)]
     [DataRow(104, 50, 70, 54, 70)]
     public Task Drag_ShortLine_MovesTheNearerEndOrTheMiddle(
         double x, float startX, float startY, float endX, float endY) => OnPanel(host =>
@@ -233,10 +271,10 @@ public sealed class LineToolTests
 
         // The start is on top, so it goes first and uncovers the end.
         Drag(host, new Point(100, 100), new Point(140, 160));
-        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(70, 80), place));
+        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(70.5f, 80.5f), place));
 
         Drag(host, new Point(100, 100), new Point(60, 100));
-        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(70, 80), new PointF(30, 50)));
+        ShouldBeNear(host.Panel.LineTool.Line, new ImageLine(new PointF(70.5f, 80.5f), new PointF(30.5f, 50.5f)));
     });
 
 
@@ -251,7 +289,7 @@ public sealed class LineToolTests
 
 
     [TestMethod]
-    [DataRow(400, 90, 50, 20, 100, 70, DisplayName = "Right")]
+    [DataRow(400, 90, 49, 20, 99, 70, DisplayName = "Right")]
     [DataRow(-100, -100, 0, 0, 50, 50, DisplayName = "Top left")]
     public Task Drag_TheMiddlePastTheEdge_KeepsLengthAndAngle(
         double toX, double toY, float x1, float y1, float x2, float y2) => WithLine(host =>
@@ -272,9 +310,7 @@ public sealed class LineToolTests
         Drag(host, new Point(120, 140), new Point(400, 140));
 
         ImageLine line = host.Panel.LineTool.Line!.Value;
-        line.End.X.Should().Be(MathF.BitDecrement(100));
-        ((int)line.End.X).Should().Be(99);
-        line.End.Y.Should().BeApproximately(70, 0.01f);
+        line.End.Should().Be(new PointF(99.5f, 70.5f));
         line.Start.Should().Be(s_line.Start);
     });
 

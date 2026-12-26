@@ -62,13 +62,13 @@ public sealed class PointsToolTests
 
 
     [TestMethod]
-    [DataRow(199, 99.5f)]
-    [DataRow(199.5, 99.75f)]
-    public Task Click_InTheOuterHalfOfAnEdgePixel_IsKeptThere(double x, float expected) => OnPanel(host =>
+    [DataRow(199)]
+    [DataRow(199.5)]
+    public Task Click_InTheOuterHalfOfAnEdgePixel_IsKeptThere(double x) => OnPanel(host =>
     {
         Click(host, new Point(x, 101));
 
-        host.Panel.PointsTool.Points.Should().Equal(new PointF(expected, 50.5f));
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(99.5f, 50.5f));
     });
 
 
@@ -80,7 +80,7 @@ public sealed class PointsToolTests
 
         Click(host, new Point(181, 181));
 
-        host.Panel.PointsTool.Points.Should().Equal(new PointF(181, 181));
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(181.5f, 181.5f));
     });
 
 
@@ -114,7 +114,9 @@ public sealed class PointsToolTests
         Drag(host, s_atFree, s_atFree + new Vector(2, 0));
 
         host.Panel.PointsTool.Points.Should().Equal(s_first, s_second, new PointF(51.5f, 60.5f));
-        log.Dragging.Should().HaveCount(3);
+
+        // The press, then the next pixel. The last move stays in that pixel.
+        log.Dragging.Should().HaveCount(2);
         log.Changed.Should().ContainSingle();
     });
 
@@ -182,7 +184,7 @@ public sealed class PointsToolTests
         Point grabbed = host.Panel.MapImageToDisplay(s_first, DisplayPixelAlign.TopLeft);
         Drag(host, grabbed, new Point(-100, 1000));
 
-        host.Panel.PointsTool.Points.Should().Equal(new PointF(0, MathF.BitDecrement(80)), s_second);
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(0.5f, 79.5f), s_second);
     });
 
 
@@ -585,8 +587,8 @@ public sealed class PointsToolTests
 
 
     [TestMethod]
-    [DataRow(100, 50, 70, 52, 50)]
-    [DataRow(104, 50, 50, 52, 70)]
+    [DataRow(100, 50.5f, 70.5f, 52, 50)]
+    [DataRow(104, 50, 50, 52.5f, 70.5f)]
     public Task Drag_WithTwoPointsInReach_MovesTheNearest(
         double x, float firstX, float firstY, float secondX, float secondY) => OnPanel(host =>
     {
@@ -612,13 +614,37 @@ public sealed class PointsToolTests
 
 
     [TestMethod]
+    [DataRow(40.1, 60.1)]
+    [DataRow(41.9, 61.9)]
+    public Task Click_AnywhereInAPixel_AddsAPointAtItsCentre(double x, double y) => OnPanel(host =>
+    {
+        Click(host, new Point(x, y));
+
+        host.Panel.PointsTool.Points.Should().Equal(s_first);
+    });
+
+
+    [TestMethod]
+    public Task Drag_APointSetBetweenPixels_SnapsItToAPixelCentre() => OnPanel(host =>
+    {
+        var point = new PointF(50.2f, 50.9f);
+        host.Panel.PointsTool.Points = [point];
+        host.Panel.PointsTool.Points.Should().Equal(point);
+
+        Drag(host, new Point(100.4, 101.8), new Point(120.4, 101.8));
+
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(60.5f, 50.5f));
+    });
+
+
+    [TestMethod]
     public Task Points_InTheSamePlace_TheLastIsGrabbed() => OnPanel(host =>
     {
         host.Panel.PointsTool.Points = [new PointF(50, 50), new PointF(50, 50), new PointF(90, 90)];
 
         Drag(host, new Point(100, 100), new Point(100, 140));
 
-        host.Panel.PointsTool.Points.Should().Equal(new PointF(50, 50), new PointF(50, 70), new PointF(90, 90));
+        host.Panel.PointsTool.Points.Should().Equal(new PointF(50, 50), new PointF(50.5f, 70.5f), new PointF(90, 90));
     });
 
 

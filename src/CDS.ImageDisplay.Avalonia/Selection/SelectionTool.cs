@@ -291,6 +291,16 @@ public abstract class SelectionTool : AvaloniaObject
         Math.Clamp(position.Y, 0, MathF.BitDecrement(ImageSize.Height)));
 
 
+    /// <summary>
+    /// The centre of the pixel under a position, or of the nearest pixel if the position is beside the image.
+    /// </summary>
+    private protected PointF PixelCentre(PointF position)
+    {
+        PointF onImage = LimitToImage(position);
+        return new PointF(MathF.Floor(onImage.X) + 0.5f, MathF.Floor(onImage.Y) + 0.5f);
+    }
+
+
     private protected static bool IsFinite(PointF position) => float.IsFinite(position.X) && float.IsFinite(position.Y);
 
 

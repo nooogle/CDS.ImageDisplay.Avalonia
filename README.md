@@ -209,6 +209,8 @@ public partial class CropWindow : Window
 - While the panel has the keyboard focus, which it takes when the user draws or clicks the region, the arrow keys
   move the region by 1 pixel, or by 10 with Ctrl or ⌘. With Shift they resize it.
 - A press takes the nearest point, or the nearer end of the line. The middle third of the line moves all of it.
+- Points and line ends that the user places snap to the centre of a pixel. A line's length is therefore measured from
+  centre to centre: 9 across a 10-pixel object. Positions that your code sets are kept exactly.
 - Read or set the selection with `RegionTool.Region`, `LineTool.Line` and `PointsTool.Points`, on the UI thread
   only. They change when a drag ends. Until then, `RegionDragging`, `LineDragging` and `PointsDragging` report
   what is being drawn. Neither these nor the `Changed` events are raised when your code sets a selection.
@@ -254,9 +256,9 @@ Check points and the ends of a line in the same way before reading the pixels un
 
 ### Passing positions to OpenCV
 
-A region is in whole pixels, so `ToOpenCvRect` is all it needs. Points and the ends of a line can be anywhere in a
-pixel. Like overlays, they are measured from the corner of the top-left pixel, so its middle is (0.5, 0.5), but
-OpenCV calls that (0, 0). These methods convert them:
+A region is in whole pixels, so `ToOpenCvRect` is all it needs. Points and the ends of a line are at the centres
+of pixels, unless your code sets them elsewhere. Like overlays, they are measured from the corner of the top-left
+pixel, so its centre is (0.5, 0.5), but OpenCV calls that (0, 0). These methods convert them:
 
 | Method | Gives |
 |---|---|

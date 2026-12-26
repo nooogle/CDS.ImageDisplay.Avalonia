@@ -92,6 +92,10 @@ public sealed class PointsTool : SelectionTool
     /// until an image that includes them arrives.
     /// </para>
     /// <para>
+    /// A point that the user adds or moves goes to the centre of a pixel, such as (20.5, 30.5). Points set from code
+    /// stay exactly where they are.
+    /// </para>
+    /// <para>
     /// Positions are those of the panel's mapping methods, so
     /// <see cref="BitmapDisplayPanel.MapImageToDisplayScaleFactor"/> applies to them. When that is not 1, a point
     /// can be slightly past the image that the positions refer to, so check it before reading a pixel there.
@@ -211,7 +215,7 @@ public sealed class PointsTool : SelectionTool
             original,
             clicked: original,
             follow: pointer => new HeldPoint(
-                index, LimitToImage(new PointF(from.X + (pointer.X - start.X), from.Y + (pointer.Y - start.Y)))),
+                index, PixelCentre(new PointF(from.X + (pointer.X - start.X), from.Y + (pointer.Y - start.Y)))),
             report: held => PointsDragging?.Invoke(this, new PointsEventArgs(PointsWith(held), index)),
             commit: held => ChangeByUser(PointsWith(held), index))
         {

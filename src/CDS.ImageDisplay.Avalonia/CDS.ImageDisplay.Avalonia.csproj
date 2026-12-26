@@ -8,6 +8,16 @@
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <Title>CDS Image Display for Avalonia</Title>
+    <Description>Avalonia control for showing images, with zoom, pan, greyscale palettes, overlay shapes and text, and tools for selecting a region, a line or points. For imaging and machine-vision apps on macOS, Windows and Linux.</Description>
+    <PackageTags>avalonia;avaloniaui;image;viewer;zoom;pan;overlay;roi;imaging;machine-vision</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" />
   </ItemGroup>

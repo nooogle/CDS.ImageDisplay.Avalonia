@@ -7,6 +7,16 @@
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <Title>CDS Image Display for Avalonia and OpenCvSharp5</Title>
+    <Description>Shows OpenCvSharp5 Mat images on the CDS.ImageDisplay.Avalonia panel, draws OpenCV results as overlays, and converts positions between the two. Apps must also add an OpenCvSharp5 native runtime package.</Description>
+    <PackageTags>avalonia;avaloniaui;opencv;opencvsharp;opencvsharp5;mat;image;overlay;machine-vision</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../CDS.ImageDisplay.Avalonia/CDS.ImageDisplay.Avalonia.csproj" />
   </ItemGroup>

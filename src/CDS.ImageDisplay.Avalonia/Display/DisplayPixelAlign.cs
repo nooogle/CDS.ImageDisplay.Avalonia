@@ -1,18 +1,18 @@
 namespace CDS.ImageDisplay.Display;
 
 /// <summary>
-/// Controls how to map an image pixel to a display pixel.
+/// Chooses which part of an image pixel a whole-numbered position means when it is mapped to the panel.
 /// </summary>
 public enum DisplayPixelAlign
 {
     /// <summary>
-    /// Align the image pixel to the top left of the display pixel
+    /// The top-left corner of the image pixel. This is right for every position in this library.
     /// </summary>
     TopLeft,
 
 
     /// <summary>
-    /// Align the image pixel to the centre of the display pixel
+    /// The centre of the image pixel, half a pixel further right and down.
     /// </summary>
     Centre
 }

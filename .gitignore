@@ -368,3 +368,7 @@ FodyWeavers.xsd
 # Verify
 *.received.*
 *.received/
+
+# The package test: the packages it tests, and its own NuGet folder
+/tests/PackageTest/feed/
+/tests/PackageTest/packages/

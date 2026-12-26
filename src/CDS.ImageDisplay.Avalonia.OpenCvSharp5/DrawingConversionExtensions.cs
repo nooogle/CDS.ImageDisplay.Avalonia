@@ -95,7 +95,7 @@ public static class DrawingConversionExtensions
     /// </remarks>
     /// <param name="point">The point to convert.</param>
     /// <returns>A point with the same coordinates.</returns>
-    public static System.Drawing.PointF ToDrawingPointF(this Point2f point)
+    internal static System.Drawing.PointF ToDrawingPointF(this Point2f point)
         => new(point.X, point.Y);
 
 
@@ -110,7 +110,7 @@ public static class DrawingConversionExtensions
     /// </remarks>
     /// <param name="point">The point to convert.</param>
     /// <returns>A point with the same coordinates.</returns>
-    public static Point2f ToOpenCvPoint2f(this System.Drawing.PointF point)
+    internal static Point2f ToOpenCvPoint2f(this System.Drawing.PointF point)
         => new(point.X, point.Y);
 
 

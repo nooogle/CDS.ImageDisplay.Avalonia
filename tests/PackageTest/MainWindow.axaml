@@ -1,0 +1,8 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:display="using:CDS.ImageDisplay.Display"
+        x:Class="PackageTest.MainWindow"
+        Title="Package test"
+        Width="640" Height="480">
+  <display:BitmapDisplayPanel x:Name="ImagePanel" MouseMode="Region" />
+</Window>

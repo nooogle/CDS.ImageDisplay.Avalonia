@@ -1,0 +1,2 @@
+<!-- Empty on purpose: this app must inherit nothing from the repo, so that it is like any app that uses the packages. -->
+<Project />

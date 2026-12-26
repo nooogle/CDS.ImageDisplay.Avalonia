@@ -506,7 +506,7 @@ public partial class BitmapDisplayPanel : Control
     /// a whole-numbered position maps to the middle of its pixel.
     /// </param>
     /// <returns>A position on the panel, or the origin if there is nothing to display.</returns>
-    public Point MapImageToDisplay(PointF imagePoint, DisplayPixelAlign align)
+    public Point MapImageToDisplay(PointF imagePoint, DisplayPixelAlign align = DisplayPixelAlign.TopLeft)
     {
         VerifyAccess();
         PointF point = _view.MapImageToDisplay(imagePoint) + AlignmentOffset(align);
@@ -523,7 +523,7 @@ public partial class BitmapDisplayPanel : Control
     /// pixel. Its size is unaffected.
     /// </param>
     /// <returns>A rectangle on the panel, or an empty one if there is nothing to display.</returns>
-    public Rect MapImageToDisplay(RectangleF imageRect, DisplayPixelAlign align)
+    public Rect MapImageToDisplay(RectangleF imageRect, DisplayPixelAlign align = DisplayPixelAlign.TopLeft)
     {
         VerifyAccess();
         RectangleF rect = _view.MapImageToDisplay(imageRect);

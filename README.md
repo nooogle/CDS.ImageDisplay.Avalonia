@@ -1,15 +1,41 @@
 # CDS.ImageDisplay.Avalonia
 
+[![CI](https://github.com/nooogle/CDS.ImageDisplay.Avalonia/actions/workflows/ci.yml/badge.svg)](https://github.com/nooogle/CDS.ImageDisplay.Avalonia/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/nooogle/CDS.ImageDisplay.Avalonia/actions/workflows/codeql.yml/badge.svg)](https://github.com/nooogle/CDS.ImageDisplay.Avalonia/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/nooogle/CDS.ImageDisplay.Avalonia/badge)](https://securityscorecards.dev/viewer/?uri=github.com/nooogle/CDS.ImageDisplay.Avalonia)
+[![NuGet: CDS.ImageDisplay.Avalonia](https://img.shields.io/nuget/v/CDS.ImageDisplay.Avalonia?label=CDS.ImageDisplay.Avalonia)](https://www.nuget.org/packages/CDS.ImageDisplay.Avalonia)
+[![NuGet: CDS.ImageDisplay.Avalonia.OpenCvSharp5](https://img.shields.io/nuget/v/CDS.ImageDisplay.Avalonia.OpenCvSharp5?label=CDS.ImageDisplay.Avalonia.OpenCvSharp5)](https://www.nuget.org/packages/CDS.ImageDisplay.Avalonia.OpenCvSharp5)
+[![License](https://img.shields.io/github/license/nooogle/CDS.ImageDisplay.Avalonia)](LICENSE)
+
 An [Avalonia](https://avaloniaui.net) panel for showing images, with zoom, pan, fitting and greyscale
 palettes, overlays drawn on the image, tools for selecting a region, a line or points, and a bridge that shows
 [OpenCvSharp5](https://github.com/shimat/opencvsharp) `Mat` images and results on it. For imaging and machine-vision apps on macOS, Windows and Linux, on .NET 10.
-
-**Work in progress.** The packages are not published yet, so for now reference the projects from source.
 
 | Package | Purpose |
 |---|---|
 | `CDS.ImageDisplay.Avalonia` | `BitmapDisplayPanel`, the image panel. Does not depend on OpenCV. |
 | `CDS.ImageDisplay.Avalonia.OpenCvSharp5` | Shows a `Mat` on the panel, draws OpenCvSharp results as overlays, and converts between OpenCvSharp and `System.Drawing` geometry |
+
+## Installing
+
+The packages need .NET 10, and Avalonia 12.2.2 or later. To show images without OpenCV:
+
+```
+dotnet add package CDS.ImageDisplay.Avalonia
+```
+
+To use OpenCvSharp5, add the bridge, which brings the panel with it, and OpenCvSharp5 with a
+[native package for each platform](#choosing-a-native-opencv-package). For a Mac with Apple silicon:
+
+```
+dotnet add package CDS.ImageDisplay.Avalonia.OpenCvSharp5
+dotnet add package OpenCvSharp5
+dotnet add package OpenCvSharp5.runtime.osx.arm64
+```
+
+If your project names both `CDS.ImageDisplay.Avalonia` packages, keep them at the same version. Until version 1.0, a new
+minor version, such as 0.2, may change the API. The [release notes](https://github.com/nooogle/CDS.ImageDisplay.Avalonia/releases)
+say what changed.
 
 The namespaces leave out "Avalonia": `CDS.ImageDisplay.Display`, `CDS.ImageDisplay.Overlays`,
 `CDS.ImageDisplay.Selection` and `CDS.ImageDisplay.OpenCv`.
@@ -126,7 +152,7 @@ thread. Draw in panel units, and use `MapImageToDisplay` to find a place on the 
 ImagePanel.PaintOver += (_, e) =>
 {
     var area = new System.Drawing.RectangleF(100, 100, 200, 150);
-    Rect onPanel = ImagePanel.MapImageToDisplay(area, DisplayPixelAlign.TopLeft);
+    Rect onPanel = ImagePanel.MapImageToDisplay(area);
     e.Context.DrawRectangle(new Pen(Brushes.Yellow, 2), onPanel);
 };
 ImagePanel.InvalidateVisual();
@@ -282,7 +308,6 @@ draw the result. This draws a line while the button is held, in a window with an
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using CDS.ImageDisplay.Display;
 using CDS.ImageDisplay.Selection;
 
 namespace MyApp;
@@ -337,8 +362,8 @@ public partial class DrawWindow : Window
             {
                 e.Context.DrawLine(
                     new Pen(Brushes.Yellow, 2),
-                    ImagePanel.MapImageToDisplay(from, DisplayPixelAlign.TopLeft),
-                    ImagePanel.MapImageToDisplay(end, DisplayPixelAlign.TopLeft));
+                    ImagePanel.MapImageToDisplay(from),
+                    ImagePanel.MapImageToDisplay(end));
             }
         };
     }
@@ -351,8 +376,13 @@ public partial class DrawWindow : Window
 
 ## Choosing a native OpenCV package
 
-OpenCvSharp5 needs a native OpenCV library, which the bridge leaves the app to choose. Add one for each
-platform that the app runs on, at the same version as `OpenCvSharp5`:
+OpenCvSharp5 needs a native OpenCV library, which the bridge leaves the app to choose. Add `OpenCvSharp5` itself, and a
+native package for each platform that the app runs on. For example, for Windows x64:
+
+```
+dotnet add package OpenCvSharp5
+dotnet add package OpenCvSharp5.runtime.win
+```
 
 | Platform | Package |
 |---|---|
@@ -362,6 +392,16 @@ platform that the app runs on, at the same version as `OpenCvSharp5`:
 | Windows Arm64 | `OpenCvSharp5.runtime.win-arm64`, or `OpenCvSharp5.runtime.win-arm64.slim` |
 | Linux x64 | `OpenCvSharp5.official.runtime.linux-x64`, or the same name with `.headless` or `.slim` added |
 | Linux Arm64 | `OpenCvSharp5.official.runtime.linux-arm64`, or the same name with `.headless` or `.slim` added |
+
+**The native packages must be exactly the same version as `OpenCvSharp5`.** With both in your project file, you can see
+the versions side by side and update them together. A new version of the bridge may need a newer `OpenCvSharp5`, and then
+your native packages must be updated to match. If they are wrong, the first call to OpenCV throws a
+`TypeInitializationException`. Its inner exception says why:
+
+| Inner exception | Cause |
+|---|---|
+| `DllNotFoundException`, naming `OpenCvSharpExtern` | The native package for this platform is missing |
+| `NotSupportedException`, mentioning "binding ABI" | The native package is a different version from `OpenCvSharp5` |
 
 The slim packages are smaller but leave out some modules, such as `dnn`, `videoio` and `highgui`. The
 headless ones leave out only `highgui`, OpenCV's own windows, which an Avalonia app does not need.
@@ -378,7 +418,7 @@ the demo; the libraries do not do that.
 
 ## Building
 
-Needs the .NET 10 SDK.
+Needs the .NET 10 SDK, 10.0.400 or later.
 
 ```
 dotnet build

@@ -67,6 +67,14 @@ The first app to use it will be a new Avalonia version of the OpenCvSharp Playgr
 
 - One tag, such as `v0.1.0`, releases both packages at the same version.
 - The bridge depends on the managed `OpenCvSharp5` package only. Apps choose their own native runtime package. **[call]**
+- The bridge accepts its own version of the control or later, not that version exactly. The README tells apps to keep both
+  at the same version. (Decided 2026-12-26.)
+- Avalonia and OpenCvSharp5 are minimum versions with no upper limit, and are the versions we test. (Decided 2026-12-26.)
+- The packages have no icon. (Decided 2026-12-26.)
+- `PixelValue` has no public constructor, so that 16-bit values can be added. Conversions that copy a position between
+  OpenCvSharp and `System.Drawing` without the half-pixel shift are not public. `MapImageToDisplay` aligns to the top left
+  unless told otherwise. WinForms names are kept even where they are not ideal. (Decided 2026-12-26.)
+- The first version is `v0.1.0-rc.1`, then `v0.1.0` on the same commit. (Decided 2026-12-26.)
 - Namespaces leave out "Avalonia", for example `CDS.ImageDisplay.Display`, `CDS.ImageDisplay.Overlays` and
   `CDS.ImageDisplay.Selection`. With it, `Avalonia.Rect` fails to compile inside the library (tested).
 
@@ -261,6 +269,9 @@ Where this document is silent, the WinForms code decides:
   `origin/master`; pull the local checkout first, as it is well behind.
 - Cover screen scales of 1, 1.5 and 2.
 - CI builds and tests on macOS, Windows and Linux. **[call]**
+- CI also packs both libraries on every PR, and an app that installs those packages shows an image and checks the result on
+  all three platforms. It must pass before a PR can be merged, and a release publishes the same files that it tested.
+  (Decided 2026-12-26.)
 - Check by hand on a real Mac and a real Windows PC before 1.0.
 
 ## Order of work
@@ -280,7 +291,9 @@ Where this document is silent, the WinForms code decides:
 
 - A setting for the size of the full image when `MapImageToDisplayScaleFactor` is used. For now the tools work it out by
   division, which can be a few pixels too large, so apps must clip a selection before reading pixels. (Decided
-  2026-12-24.)
+  2026-12-24. Left out of 0.1 on 2026-12-26: adding it later breaks nothing.)
+- A setting to turn off snapping to pixel centres in the line and points tools. (Left out of 0.1 on 2026-12-26: adding it
+  later breaks nothing.)
 
 ## Related work, designed separately
 

@@ -1,0 +1,100 @@
+name: Release
+
+# One tag, such as v0.1.0 or v0.1.0-rc.1, releases both packages at that version.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Take the version from the tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  # Builds, tests, packs, and tests the packages. It fails if they are not at the tag's version.
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      expected-version: ${{ needs.version.outputs.version }}
+
+  # The only job that can publish. It publishes the files that were tested, and runs none of our code.
+  # If it fails part way, re-run it: it skips what is already published.
+  publish:
+    name: Publish
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      id-token: write
+      contents: write
+      attestations: write
+
+    steps:
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: artifacts/*.nupkg
+
+      # The digit keeps the bridge out, because its name starts the same.
+      - name: Attest the control's SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: artifacts/CDS.ImageDisplay.Avalonia.[0-9]*.nupkg
+          sbom-path: artifacts/bom-CDS.ImageDisplay.Avalonia.json
+
+      - name: Attest the bridge's SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: artifacts/CDS.ImageDisplay.Avalonia.OpenCvSharp5.*.nupkg
+          sbom-path: artifacts/bom-CDS.ImageDisplay.Avalonia.OpenCvSharp5.json
+
+      - name: Create the GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          files: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+            artifacts/bom-*.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Sign in to NuGet (trusted publishing)
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # The control goes first, so that the bridge can always be restored. --no-symbols, because the symbols are
+      # pushed by the last two lines, once both packages are up.
+      - name: Push to NuGet
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: |
+          push() { dotnet nuget push "$@" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate; }
+          push artifacts/CDS.ImageDisplay.Avalonia.[0-9]*.nupkg --no-symbols
+          push artifacts/CDS.ImageDisplay.Avalonia.OpenCvSharp5.*.nupkg --no-symbols
+          push artifacts/CDS.ImageDisplay.Avalonia.[0-9]*.snupkg
+          push artifacts/CDS.ImageDisplay.Avalonia.OpenCvSharp5.*.snupkg

@@ -5,6 +5,16 @@ on:
     branches: [ master ]
   pull_request:
     branches: [ master ]
+  workflow_dispatch:
+  workflow_call:   # By release.yml, which publishes the packages that this tested
+    inputs:
+      expected-version:
+        description: The version that the packages must have. Any version will do if this is empty.
+        type: string
+        required: false
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
@@ -41,6 +51,88 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: TestResults/*.trx
+
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # MinVer needs full history to compute version from tags
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Pack
+        run: dotnet pack --configuration Release --output artifacts
+
+      - name: Check the packages
+        id: check
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected-version }}
+        run: |
+          version=$(pwsh eng/Test-Packages.ps1 -Folder artifacts -ExpectedVersion "$EXPECTED_VERSION") || { echo "$version"; exit 1; }
+          echo "Both packages are at $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # -ipr lists the control in the bridge's SBOM. Without the Version variable, it would be listed as 1.0.0.
+      - name: Make the SBOMs
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          dotnet tool install --global CycloneDX --version 6.3.2
+          for id in CDS.ImageDisplay.Avalonia CDS.ImageDisplay.Avalonia.OpenCvSharp5; do
+            Version="$PACKAGE_VERSION" dotnet-CycloneDX "src/$id/$id.csproj" -o artifacts -F json -fn "bom-$id.json" -sv "$PACKAGE_VERSION" -ipr --set-nuget-purl
+          done
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+            artifacts/bom-*.json
+          if-no-files-found: error
+
+  package-test:
+    name: Package test (${{ matrix.os }})
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ macos-latest, windows-latest, ubuntu-latest ]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: tests/PackageTest/feed
+
+      - name: Use the packages in an app
+        if: runner.os != 'Linux'
+        run: dotnet run --project tests/PackageTest
+
+      # There is no screen on Linux, so give the app a virtual one.
+      - name: Use the packages in an app
+        if: runner.os == 'Linux'
+        run: xvfb-run -a dotnet run --project tests/PackageTest
 
   dependency-review:
     name: Dependency Review

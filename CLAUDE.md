@@ -52,6 +52,10 @@ dotnet run --project tests/PackageTest
 - If publishing fails part way, re-run the failed job. It skips what is already on NuGet. A version can never be reused.
 - The managed and native OpenCvSharp5 packages must be exactly the same version, so update them together in
   `Directory.Packages.props`. When a release raises that version, its notes must tell apps to update their native packages.
+- Packing fails on a breaking API change since `PackageValidationBaselineVersion` in `Directory.Build.props`. After each
+  release is on NuGet, raise it to that release. If Jon approves a break, record it with
+  `dotnet pack -c Release -p:ApiCompatGenerateSuppressionFile=true` and commit the `CompatibilitySuppressions.xml` files.
+  Delete them when raising the version.
 
 ## Rules
 

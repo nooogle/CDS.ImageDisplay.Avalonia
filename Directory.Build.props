@@ -40,6 +40,12 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
 
+  <!-- Packing fails if the API would break apps built against this release. Raise it after each release, or members
+       added since would not be protected. -->
+  <PropertyGroup>
+    <PackageValidationBaselineVersion>0.1.0</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
   <!-- What nuget.org shows. Each library adds its own title, description and tags. -->
   <PropertyGroup>
     <PackageProjectUrl>https://github.com/nooogle/CDS.ImageDisplay.Avalonia</PackageProjectUrl>

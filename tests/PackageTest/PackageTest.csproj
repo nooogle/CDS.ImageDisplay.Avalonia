@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Uses the packed packages as an app would. It is not in the solution, because it needs packages in feed/.
-       CLAUDE.md gives the commands. -->
+       docs/releasing.md gives the commands. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>PackageTest</RootNamespace>

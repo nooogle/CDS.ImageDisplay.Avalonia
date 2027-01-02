@@ -94,7 +94,7 @@ public partial class BitmapDisplayPanel : Control
     /// Defines the <see cref="Background"/> property.
     /// </summary>
     public static readonly StyledProperty<IBrush?> BackgroundProperty =
-        AvaloniaProperty.Register<BitmapDisplayPanel, IBrush?>(nameof(Background), defaultValue: Brushes.Transparent);
+        AvaloniaProperty.Register<BitmapDisplayPanel, IBrush?>(nameof(Background));
 
 
     // The zoom and pan maths, in physical pixels. It is the authority on the view: Zoom and
@@ -302,8 +302,8 @@ public partial class BitmapDisplayPanel : Control
 
 
     /// <summary>
-    /// The brush behind the image. The default is transparent. While there is no image, a hatch is
-    /// drawn over it.
+    /// The brush behind the image, which fills the panel while there is no image. The default is
+    /// <see langword="null"/>, which gives a faint pastel checkerboard.
     /// </summary>
     public IBrush? Background
     {

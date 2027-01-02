@@ -467,13 +467,12 @@ public sealed class OverlayManagerTests
 
         host.Panel.ClearImage();
         host.Settle();
-        ((int)host.FramePixel(0, 0).R).Should().BeOneOf([0x30, 0x58], "only the hatch is drawn");
         foreach (int x in Enumerable.Range(0, 40))
         {
             foreach (int y in Enumerable.Range(0, 40))
             {
                 Color pixel = host.FramePixel(x, y);
-                pixel.R.Should().Be(pixel.G, $"nothing red is drawn at ({x}, {y})");
+                (pixel.R - pixel.G).Should().BeLessThan(16, $"only the faint background is drawn at ({x}, {y}), nothing red");
             }
         }
 

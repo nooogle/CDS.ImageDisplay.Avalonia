@@ -76,6 +76,9 @@ public partial class MainWindow : Window
 }
 ```
 
+A faint pastel checkerboard fills the panel while there is no image, and surrounds the image once there is one. Set
+`Background` to use another brush in both places.
+
 The photo is loaded in grey because palettes apply only to 8-bit grey images. Colour images are shown as
 they are.
 

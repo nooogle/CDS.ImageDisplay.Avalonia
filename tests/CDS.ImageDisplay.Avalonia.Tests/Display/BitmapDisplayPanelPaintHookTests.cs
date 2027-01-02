@@ -91,7 +91,7 @@ public sealed class BitmapDisplayPanelPaintHookTests
         Color pixel = host.FramePixel(32, 32);
 
         raised.Should().Equal("under", "over");
-        pixel.R.Should().BeOneOf([0x30, 0x58], "the hatch is drawn over PaintUnder");
+        ShouldBe(pixel, Color.Red);
     });
 
 

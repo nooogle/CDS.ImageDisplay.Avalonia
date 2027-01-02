@@ -221,22 +221,32 @@ public sealed class BitmapDisplayPanelRenderingTests
 
 
     [TestMethod]
-    public Task NoImage_ShowsTheHatch() => OnHeadlessThread(() =>
+    [DataRow(1.0)]
+    [DataRow(1.25)]
+    [DataRow(1.5)]
+    [DataRow(2.0)]
+    public Task NoImage_ShowsTheDefaultPattern(double scale) => OnHeadlessThread(() =>
     {
-        using var host = new PanelHost(64, 64, 1);
+        using var host = new PanelHost(160, 160, scale);
 
-        Color[] frame = [.. from y in Enumerable.Range(0, 64) from x in Enumerable.Range(0, 64) select host.FramePixel(x, y)];
-
-        Color fill = Color.FromArgb(255, 0x30, 0x30, 0x30);
-        Color line = Color.FromArgb(255, 0x58, 0x58, 0x58);
-        frame.Should().OnlyContain(pixel => pixel == fill || pixel == line);
-        frame.Count(pixel => pixel == fill).Should().BeGreaterThan(frame.Length / 2);
-        frame.Count(pixel => pixel == line).Should().BeGreaterThan(frame.Length / 10);
+        ShouldShowThePattern(host, scale, (_, _) => true);
     });
 
 
     [TestMethod]
-    public Task ClearImage_ShowsTheHatchAgain() => OnHeadlessThread(() =>
+    public Task Image_IsSurroundedByTheDefaultPattern() => OnHeadlessThread(() =>
+    {
+        using var host = new PanelHost(100, 200, 1);
+        SetGrey(host.Panel, 77);
+        host.Settle();
+
+        ShouldBe(host.FramePixel(50, 100), Color.FromArgb(77, 77, 77));
+        ShouldShowThePattern(host, 1, (_, y) => y is < 49 or > 150);
+    });
+
+
+    [TestMethod]
+    public Task ClearImage_ShowsTheDefaultPatternAgain() => OnHeadlessThread(() =>
     {
         using var host = new PanelHost(64, 64, 1);
         SetGrey(host.Panel, 255);
@@ -246,7 +256,33 @@ public sealed class BitmapDisplayPanelRenderingTests
         host.Panel.ClearImage();
         host.Settle();
 
-        host.FramePixel(32, 32).R.Should().BeOneOf(0x30, 0x58);
+        ShouldShowThePattern(host, 1, (_, _) => true);
+    });
+
+
+    [TestMethod]
+    public Task DefaultPattern_TintsEachSquareInTurn() => OnHeadlessThread(() =>
+    {
+        using var host = new PanelHost(64, 64, 1);
+
+        ShouldBe(host.FramePixel(4, 4), Color.FromArgb(0xE4, 0xDC, 0xE0));
+        ShouldBe(host.FramePixel(12, 4), Color.FromArgb(0xE6, 0xE7, 0xE9));
+        ShouldBe(host.FramePixel(20, 4), Color.FromArgb(0xE2, 0xE0, 0xDA));
+        ShouldBe(host.FramePixel(36, 4), Color.FromArgb(0xD9, 0xE0, 0xDF));
+        ShouldBe(host.FramePixel(52, 4), Color.FromArgb(0xD8, 0xDF, 0xE5));
+    });
+
+
+    [TestMethod]
+    public Task Background_NoImage_FillsThePanel() => OnHeadlessThread(() =>
+    {
+        using var host = new PanelHost(64, 64, 1);
+        host.Panel.Background = Brushes.Red;
+        host.Settle();
+
+        Color[] frame = [.. from y in Enumerable.Range(0, 64) from x in Enumerable.Range(0, 64) select host.FramePixel(x, y)];
+
+        frame.Should().OnlyContain(pixel => pixel.ToArgb() == Color.Red.ToArgb());
     });
 
 
@@ -295,6 +331,31 @@ public sealed class BitmapDisplayPanelRenderingTests
         host.Panel.SetImage((Bitmap?)null);
         host.Panel.ImageSize.IsEmpty.Should().BeTrue();
     });
+
+
+    // Every pixel that isOutsideImage picks, at any screen scaling.
+    private static void ShouldShowThePattern(PanelHost host, double scale, Func<int, int, bool> isOutsideImage)
+    {
+        int width = (int)(host.Window.Width * scale);
+        int height = (int)(host.Window.Height * scale);
+        int wrong = 0;
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (!isOutsideImage(x, y)) { continue; }
+
+                int column = (int)(x / scale / SoftCheckerBackground.SquareSize);
+                int row = (int)(y / scale / SoftCheckerBackground.SquareSize);
+                uint expected = SoftCheckerBackground.GetSquareColour(column, row).ToUInt32();
+
+                if (unchecked((uint)host.FramePixel(x, y).ToArgb()) != expected) { wrong++; }
+            }
+        }
+
+        wrong.Should().Be(0);
+    }
 
 
     private static Task OnHeadlessThread(Action test) => HeadlessTestSession.RunAsync(() =>

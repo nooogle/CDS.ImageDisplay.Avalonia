@@ -1,22 +1,14 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Media.Immutable;
 
 namespace CDS.ImageDisplay.Display;
 
 /// <content>
-/// Drawing the background, the image, the hatch shown while there is no image, the overlays, the selection
-/// and the paint hooks.
+/// Drawing the background, the image, the overlays, the selection and the paint hooks.
 /// </content>
 public partial class BitmapDisplayPanel
 {
-    // The distance between hatch lines along each edge, in device-independent units.
-    private const double HatchSpacing = 8;
-
-    private static readonly IImmutableSolidColorBrush s_hatchFill = new ImmutableSolidColorBrush(Color.FromRgb(48, 48, 48));
-    private static readonly IPen s_hatchPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(88, 88, 88)));
-
     // Whether this thread is inside the Render of any panel. Shared by all panels, because Avalonia throws if
     // any control in a window is invalidated while the window is rendering.
     [ThreadStatic]
@@ -24,8 +16,7 @@ public partial class BitmapDisplayPanel
 
 
     /// <summary>
-    /// Raised during each repaint, after the background and before the image, or before the hatch
-    /// shown while there is no image.
+    /// Raised during each repaint, after the background and before the image, if there is one.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -82,17 +73,20 @@ public partial class BitmapDisplayPanel
 
         // Always filled, even if only with transparency: an area where nothing is drawn receives
         // no pointer input.
-        context.FillRectangle(Background ?? Brushes.Transparent, bounds);
+        if (Background is { } background)
+        {
+            context.FillRectangle(background, bounds);
+        }
+        else
+        {
+            SoftCheckerBackground.Draw(context, bounds);
+        }
 
         RaisePaintHook(PaintUnder, context, bounds);
 
         if (_buffer.Bitmap is { } bitmap)
         {
             DrawImage(context, bitmap);
-        }
-        else
-        {
-            DrawNoImageHatch(context, bounds);
         }
 
         DrawOverlays(context, bounds);
@@ -125,25 +119,6 @@ public partial class BitmapDisplayPanel
         using (context.PushRenderOptions(options))
         {
             context.DrawImage(bitmap, PaintRect);
-        }
-    }
-
-
-    /// <summary>
-    /// Draws a light grey diagonal cross-hatch on a dark grey fill.
-    /// </summary>
-    private static void DrawNoImageHatch(DrawingContext context, Rect bounds)
-    {
-        context.FillRectangle(s_hatchFill, bounds);
-
-        using (context.PushClip(bounds))
-        using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
-        {
-            for (double x = -bounds.Height; x < bounds.Width; x += HatchSpacing)
-            {
-                context.DrawLine(s_hatchPen, new Point(x, 0), new Point(x + bounds.Height, bounds.Height));
-                context.DrawLine(s_hatchPen, new Point(x + bounds.Height, 0), new Point(x, bounds.Height));
-            }
         }
     }
 }
